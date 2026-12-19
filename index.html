@@ -139,8 +139,15 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function status(msg, isErr) { $('status').textContent = msg; $('status').className = isErr ? 'err' : ''; }
 
-let key = '';
-try { key = localStorage.getItem('gmapsKey') || ''; } catch (e) {}
+// ---------- Your Google Maps API key ----------
+// Paste your key between the quotes below so the page works on any device without typing it in.
+// This is only safe because the key is restricted to your web addresses and to these Maps APIs,
+// and because you have daily quotas and a budget alert set in Google Cloud Console.
+const BUILT_IN_KEY = 'AIzaSyArcw5EZDSd-O1CR51gpYw9xNjDRNicNXc';
+
+// A key typed into the page (saved in this browser) takes priority, so you can test a new key without editing the file
+let key = BUILT_IN_KEY;
+try { key = localStorage.getItem('gmapsKey') || BUILT_IN_KEY; } catch (e) {}
 
 let map, info, Place, AdvancedMarkerElement, RouteMatrix, Route;   // filled in once Google Maps loads
 let origin = null, startMarker = null;
@@ -187,6 +194,8 @@ $('saveKey').addEventListener('click', () => {
   try { localStorage.setItem('gmapsKey', k); } catch (e) {}
   location.reload();            // reload so Google Maps starts cleanly with the new key
 });
+// With a built in key there is nothing to change on the page, so hide the button
+if (BUILT_IN_KEY) $('changeKey').hidden = true;
 $('changeKey').addEventListener('click', () => {
   try { localStorage.removeItem('gmapsKey'); } catch (e) {}
   location.reload();
