@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walkable Eats (Google)</title>
+<style>
+  :root { --ink:#1b1b1b; --muted:#666; --line:#e4e4e4; --accent:#e4572e; --area:#2a9d8f; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font:15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fff; }
+  .app { display:grid; grid-template-columns:380px 1fr; grid-template-areas:"side map"; height:100%; }
+  aside { grid-area:side; display:flex; flex-direction:column; border-right:1px solid var(--line); overflow:hidden; }
+  #map { grid-area:map; height:100%; background:#eef0f1; }
+  header { padding:18px 18px 6px; }
+  h1 { margin:0; font-size:24px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+  form { padding:10px 18px 14px; display:grid; gap:10px; border-bottom:1px solid var(--line); }
+  label { font-size:13px; font-weight:600; display:block; margin-bottom:4px; }
+  input, select, button { font:inherit; font-size:16px; }
+  input[type=text], input[type=password], select { width:100%; padding:9px 10px; border:1px solid #ccc; border-radius:8px; background:#fff; }
+  .row { display:flex; gap:8px; align-items:end; }
+  .row > * { flex:1; }
+  button { padding:10px 12px; border-radius:8px; border:1px solid #ccc; background:#f6f6f6; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.6; cursor:wait; }
+  .mins { font-size:28px; font-weight:700; }
+  input[type=range] { width:100%; }
+  .check { display:flex; gap:8px; align-items:center; font-size:14px; font-weight:400; }
+  .check input { width:18px; height:18px; }
+  .keybox { background:#fff6f2; border:1px solid #f3c7b8; border-radius:10px; padding:12px; display:grid; gap:8px; }
+  .keybox p { margin:0; font-size:13px; color:var(--muted); }
+  #status { padding:8px 18px; font-size:13px; color:var(--muted); min-height:34px; }
+  #status.err { color:#b00020; }
+  #list { list-style:none; margin:0; padding:0; overflow-y:auto; flex:1; }
+  #list li { padding:10px 18px; border-bottom:1px solid var(--line); cursor:pointer; display:flex; gap:12px; align-items:baseline; }
+  #list li:hover { background:#fafafa; }
+  .time { font-weight:700; color:var(--accent); white-space:nowrap; min-width:62px; }
+  .name { font-weight:600; }
+  .meta { font-size:13px; color:var(--muted); }
+  .open { color:#1e7d32; } .shut { color:#b00020; }
+  .dot { width:14px; height:14px; border-radius:50%; background:var(--accent); border:2px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.4); cursor:pointer; }
+  .start { width:18px; height:18px; border-radius:50%; background:#1b1b1b; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .iw { font:14px/1.4 system-ui, sans-serif; max-width:280px; }
+  .iw a { color:var(--accent); }
+  .iw .photo { display:block; width:100%; height:140px; object-fit:cover; border-radius:8px; margin-bottom:2px; }
+  .iw .credit { font-size:11px; color:var(--muted); margin-bottom:6px; }
+  .iw .sum { margin:6px 0; }
+  @media (max-width:700px) {
+    .app { grid-template-columns:1fr; grid-template-rows:42vh auto; grid-template-areas:"map" "side"; height:auto; }
+    #map { height:42vh; }
+    aside { border-right:0; overflow:visible; }
+    #list { overflow:visible; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <header>
+      <h1>Walkable Eats</h1>
+      <p>Pick a start point and a walking time to see only the places you can actually reach.</p>
+    </header>
+
+    <form id="form">
+      <!-- Shown until a key is saved. The key stays in this browser only. -->
+      <div class="keybox" id="keybox" hidden>
+        <label for="key" style="margin:0">Google Maps API key</label>
+        <input id="key" type="password" placeholder="Paste your restricted key" autocomplete="off">
+        <button type="button" id="saveKey">Load Google Maps</button>
+        <p>Saved in this browser only. Open this page from http://localhost:8000 so your key restrictions accept it.</p>
+      </div>
+
+      <div>
+        <label for="place">Start point</label>
+        <div class="row">
+          <input id="place" type="text" placeholder="Postcode, station or address" autocomplete="off">
+          <button type="button" id="go" style="flex:0 0 auto">Set</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button type="button" id="here">Use my location</button>
+        </div>
+        <div class="meta" style="margin-top:4px">Or tap anywhere on the map.</div>
+      </div>
+
+      <div>
+        <label for="mins">Walking time</label>
+        <div class="mins"><span id="minsOut">10</span> min</div>
+        <input id="mins" type="range" min="5" max="30" step="5" value="10">
+      </div>
+
+      <div class="row">
+        <div>
+          <label for="type">Type</label>
+          <select id="type">
+            <option value="restaurant,cafe,coffee_shop,fast_food_restaurant,meal_takeaway,bar,pub,bakery">Everything</option>
+            <option value="restaurant">Restaurants</option>
+            <option value="cafe,coffee_shop">Cafés</option>
+            <option value="fast_food_restaurant,meal_takeaway">Fast food and takeaway</option>
+            <option value="bar,pub">Pubs and bars</option>
+          </select>
+        </div>
+        <div>
+          <label for="filter">Cuisine or name</label>
+          <input id="filter" type="text" placeholder="e.g. japanese">
+        </div>
+      </div>
+
+      <div class="row">
+        <label class="check"><input type="checkbox" id="openNow"> Open now</label>
+        <div>
+          <label for="minRating">Minimum rating</label>
+          <select id="minRating">
+            <option value="0">Any</option>
+            <option value="3.5">3.5+</option>
+            <option value="4">4.0+</option>
+            <option value="4.5">4.5+</option>
+          </select>
+        </div>
+      </div>
+
+      <button class="primary" id="find" type="submit">Find food</button>
+      <button type="button" id="changeKey" style="font-size:13px;padding:6px">Change API key</button>
+    </form>
+
+    <div id="status">Loading…</div>
+    <ul id="list"></ul>
+  </aside>
+  <div id="map"></div>
+</div>
+
+<script>
+{
+// ---------- Settings ----------
+const WALK_SPEED = 1.39;      // metres per second, roughly 5 km/h
+const DETOUR = 1.3;           // streets are longer than a straight line
+const MAX_CALLS = 12;         // most Places searches one click may use (cost control)
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function status(msg, isErr) { $('status').textContent = msg; $('status').className = isErr ? 'err' : ''; }
+
+let key = '';
+try { key = localStorage.getItem('gmapsKey') || ''; } catch (e) {}
+
+let map, info, Place, AdvancedMarkerElement, RouteMatrix, Route;   // filled in once Google Maps loads
+let origin = null, startMarker = null;
+let areaShapes = [], placeMarkers = [];
+let callsThisSession = 0, routeElements = 0;
+let timesSource = '';         // says whether walking times are real or estimated
+const cache = new Map();      // remembers Places results so repeat searches cost nothing
+
+// ---------- Step 1: load Google Maps with your key ----------
+// We add Google's script tag ourselves, because the key is typed in rather than written into the file.
+function loadGoogle(k) {
+  status('Loading Google Maps…');
+  window.gm_authFailure = () => status('Google rejected the key. Check the key, its website restrictions (http://localhost:8000/*) and that billing is on.', true);
+  window.initWalkable = initMap;
+  const s = document.createElement('script');
+  s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(k)}&v=weekly&loading=async&callback=initWalkable`;
+  s.async = true;
+  s.onerror = () => status('Could not load Google Maps. Check your internet connection.', true);
+  document.head.appendChild(s);
+}
+
+async function initMap() {
+  // importLibrary loads only the parts of Google Maps we use
+  const { Map, InfoWindow } = await google.maps.importLibrary('maps');
+  ({ AdvancedMarkerElement } = await google.maps.importLibrary('marker'));
+  ({ Place } = await google.maps.importLibrary('places'));
+  ({ RouteMatrix, Route } = await google.maps.importLibrary('routes'));   // walking times and routes
+
+  map = new Map($('map'), {
+    center: { lat: 51.5074, lng: -0.1278 }, zoom: 14,
+    mapId: 'DEMO_MAP_ID',           // needed for the newer marker type; fine for testing
+    clickableIcons: false, streetViewControl: false, mapTypeControl: false
+  });
+  info = new InfoWindow();
+  map.addListener('click', e => setOrigin(e.latLng.lat(), e.latLng.lng(), 'Start (picked on map)'));
+  status('Set a start point to begin.');
+}
+
+if (key) { loadGoogle(key); } else { $('keybox').hidden = false; status('Paste your Google Maps API key to start.'); }
+
+$('saveKey').addEventListener('click', () => {
+  const k = $('key').value.trim();
+  if (!k) return;
+  try { localStorage.setItem('gmapsKey', k); } catch (e) {}
+  location.reload();            // reload so Google Maps starts cleanly with the new key
+});
+$('changeKey').addEventListener('click', () => {
+  try { localStorage.removeItem('gmapsKey'); } catch (e) {}
+  location.reload();
+});
+
+// ---------- Step 2: choose a start point ----------
+function dot(cls) { const d = document.createElement('div'); d.className = cls; return d; }
+
+function setOrigin(lat, lng, label) {
+  if (!map) return;
+  origin = { lat, lng };
+  if (startMarker) startMarker.map = null;
+  startMarker = new AdvancedMarkerElement({ map, position: origin, content: dot('start'), title: label || 'Start' });
+  map.panTo(origin); map.setZoom(15);
+  status('Start point set. Choose a walking time and press Find food.');
+}
+
+const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+$('go').addEventListener('click', async () => {
+  const q = $('place').value.trim();
+  if (!q || !map) return;
+  status('Looking up ' + q + '…');
+  try {
+    if (POSTCODE.test(q)) {
+      // UK postcodes: postcodes.io is free and exact, so it saves a Google call
+      const r = await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(q));
+      if (!r.ok) return status('That postcode was not found.', true);
+      const d = (await r.json()).result;
+      return setOrigin(d.latitude, d.longitude, d.postcode);
+    }
+    // Anything else: Google Text Search, nudged towards the area on screen
+    const { places } = await Place.searchByText({
+      textQuery: q, fields: ['displayName', 'location'], maxResultCount: 1, locationBias: map.getCenter()
+    });
+    callsThisSession++;
+    if (!places.length) return status('Could not find that place.', true);
+    setOrigin(places[0].location.lat(), places[0].location.lng(), places[0].displayName);
+  } catch (e) { status('Lookup failed: ' + e.message, true); }
+});
+$('place').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('go').click(); } });
+
+$('here').addEventListener('click', () => {
+  if (!navigator.geolocation) return status('Your browser cannot share location.', true);
+  status('Finding you…');
+  navigator.geolocation.getCurrentPosition(
+    p => setOrigin(p.coords.latitude, p.coords.longitude, 'You are here'),
+    () => status('Location was blocked. Type a postcode or tap the map instead.', true)
+  );
+});
+$('mins').addEventListener('input', () => { $('minsOut').textContent = $('mins').value; });
+
+// ---------- Step 3: the walkable area from Google's Isochrones API ----------
+function metres(a, b) {   // straight line distance (haversine formula)
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function offset(o, north, east) {
+  return { lat: o.lat + north / 111320, lng: o.lng + east / (111320 * Math.cos(o.lat * Math.PI / 180)) };
+}
+
+// Real walking times from the start to a list of points, using Google's Routes library.
+// Returns minutes for each point, or Infinity where Google found no walking route.
+async function walkTimesTo(o, dests) {
+  const out = [];
+  for (let i = 0; i < dests.length; i += 600) {          // a request can hold up to 625 pairs
+    const chunk = dests.slice(i, i + 600);
+    const { matrix } = await RouteMatrix.computeRouteMatrix({
+      origins: [o], destinations: chunk, travelMode: 'WALKING',
+      fields: ['durationMillis', 'condition']              // only ask for what we use (cheaper, faster)
+    });
+    routeElements += chunk.length;
+    matrix.rows[0].items.forEach(it =>
+      out.push(it.durationMillis != null && it.condition !== 'ROUTE_NOT_FOUND' ? it.durationMillis / 60000 : Infinity));
+  }
+  return out;
+}
+
+// Plan A: Google's Isochrones API draws the exact walkable shape in one call.
+async function isochroneArea(o, mins) {
+  let r;
+  try {
+    r = await fetch('https://isochrones.googleapis.com/v1/isochrones:generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key },
+      body: JSON.stringify({
+        location: { latitude: o.lat, longitude: o.lng },
+        travelMode: 'WALK', travelDirection: 'FROM', travelDuration: (mins * 60) + 's', enableSmoothing: true
+      })
+    });
+  } catch (e) { throw new Error('blocked by the browser'); }   // usually a CORS refusal
+  if (!r.ok) {
+    let msg = '';
+    try { msg = (await r.json()).error?.message || ''; } catch (e) {}
+    throw new Error(`HTTP ${r.status} ${msg}`.trim());
+  }
+  const g = (await r.json()).isochrone.geoJson;
+  // GeoJSON is [longitude, latitude]; Google Maps wants {lat, lng}
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+  return polys.map(poly => poly.map(ring => ring.map(([lng, lat]) => ({ lat, lng }))));
+}
+
+// Plan B: build the shape ourselves from real walking times.
+// We send out RAYS lines from the start like spokes on a wheel, time a walk to STEPS points along
+// each spoke, and find where along each spoke the walk reaches the time limit. Joining those
+// points gives a shape that bends round rivers, railways and dead ends.
+async function routesArea(o, mins) {
+  const RAYS = 20, STEPS = 5;
+  const maxR = mins * 60 * WALK_SPEED;          // the furthest you could get walking in a dead straight line
+  const pts = [];
+  for (let a = 0; a < RAYS; a++) {
+    const ang = a / RAYS * 2 * Math.PI;
+    for (let k = 1; k <= STEPS; k++) { const d = maxR * k / STEPS; pts.push(offset(o, d * Math.cos(ang), d * Math.sin(ang))); }
+  }
+  const t = await walkTimesTo(o, pts);
+  const ring = [];
+  for (let a = 0; a < RAYS; a++) {
+    const ang = a / RAYS * 2 * Math.PI;
+    let prevD = 0, prevT = 0, reach = maxR;
+    for (let k = 1; k <= STEPS; k++) {
+      const d = maxR * k / STEPS, tk = t[a * STEPS + k - 1];
+      if (tk > mins) {
+        // The limit falls between the last two points: estimate where by straight line interpolation
+        reach = isFinite(tk) ? prevD + (mins - prevT) / (tk - prevT) * (d - prevD) : prevD;
+        break;
+      }
+      prevD = d; prevT = tk;
+    }
+    ring.push(offset(o, Math.max(reach, 30) * Math.cos(ang), Math.max(reach, 30) * Math.sin(ang)));
+  }
+  return [[ring]];
+}
+
+// Try Plan A, then Plan B, then a plain circle as the last resort.
+// Returns a list of polygons; each polygon is a list of rings; each ring is a list of {lat,lng}
+async function walkArea(o, mins) {
+  let why = '';
+  try { return { polys: await isochroneArea(o, mins), source: 'Google Isochrones' }; }
+  catch (e) { why = e.message; console.warn('Isochrones API failed:', e); }
+  try { return { polys: await routesArea(o, mins), source: 'Google walking times (spokes)', why }; }
+  catch (e) {
+    console.warn('Routes fallback failed:', e);
+    // No circle any more: stop and say what to fix, using a short version of Google's error
+    const denied = /PERMISSION_DENIED|403/.test(e.message + why);
+    throw new Error(denied
+      ? 'Google refused the walking time services for this key. In Google Cloud Console, enable "Routes API" (and "Isochrones API" if you have access), then add both to the key\'s API restrictions. Wait 5 minutes and refresh.'
+      : 'Could not get walking times from Google: ' + e.message.slice(0, 120));
+  }
+}
+
+// Even-odd ray casting over every ring of a polygon, so holes are handled automatically
+function inside(p, polys) {
+  return polys.some(poly => {
+    let c = false;
+    for (const ring of poly) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const a = ring[i], b = ring[j];
+      if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lng < (b.lng - a.lng) * (p.lat - a.lat) / (b.lat - a.lat) + a.lng) c = !c;
+    }
+    return c;
+  });
+}
+
+// ---------- Step 4: find restaurants with Places Nearby Search ----------
+// Each search returns at most 20 places, nearest first. To cover the whole area we tile it
+// with smaller overlapping circles and run one search per circle (capped at MAX_CALLS).
+function searchCircles(o, reach) {
+  let r = Math.max(200, reach / 2.5);
+  for (;;) {
+    const step = r * 1.4, pts = [];               // 1.4 × radius spacing leaves no gaps between circles
+    const n = Math.ceil(reach / step);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const p = offset(o, i * step, j * step);
+      if (metres(o, p) <= reach + r * 0.3) pts.push(p);
+    }
+    if (pts.length <= MAX_CALLS) return { pts, r };
+    r *= 1.25;                                    // too many calls: use fewer, bigger circles
+  }
+}
+
+const FIELDS = ['id', 'displayName', 'location', 'primaryTypeDisplayName', 'rating', 'userRatingCount',
+  'priceLevel', 'regularOpeningHours', 'utcOffsetMinutes', 'businessStatus', 'googleMapsURI', 'websiteURI'];
+
+async function findPlaces(o, reach, types) {
+  const { pts, r } = searchCircles(o, reach);
+  const found = new Map();                         // keyed by place id, so duplicates merge
+  for (const [n, c] of pts.entries()) {
+    status(`Searching for places (${n + 1} of ${pts.length})…`);
+    const cacheKey = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${Math.round(r)},${types}`;
+    let places = cache.get(cacheKey);
+    if (!places) {
+      ({ places } = await Place.searchNearby({
+        fields: FIELDS,
+        locationRestriction: { center: c, radius: r },
+        includedTypes: types.split(','),
+        maxResultCount: 20,
+        rankPreference: google.maps.places.SearchNearbyRankPreference.DISTANCE
+      }));
+      cache.set(cacheKey, places);
+      callsThisSession++;
+    }
+    places.forEach(p => found.set(p.id, p));
+  }
+  return [...found.values()];
+}
+
+// ---------- Step 5: show the results ----------
+const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };
+
+let routeLine = null;         // the walking route currently drawn on the map
+let selectId = 0;             // counts clicks, so a slow answer for an old click is ignored
+const details = new Map();    // place id → extra details, so clicking the same place twice costs nothing
+
+function clearRoute() { if (routeLine) { routeLine.setMap(null); routeLine = null; } }
+
+function clearMap() {
+  areaShapes.forEach(s => s.setMap(null)); areaShapes = [];
+  placeMarkers.forEach(m => { m.map = null; }); placeMarkers = [];
+  clearRoute();
+}
+
+// Builds the popup. p = basic info from the search, d = extra details (or 'loading'), r = walking route summary
+function popup(p, d, r) {
+  const dir = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lng}&destination=${p.lat},${p.lng}&destination_place_id=${encodeURIComponent(p.id)}&travelmode=walking`;
+  const full = d && typeof d === 'object' ? d : null;
+  let h = '<div class="iw">';
+  if (full && full.photo) {
+    h += `<img class="photo" src="${esc(full.photo)}" alt="">`;
+    // Google requires the photographer's credit to be shown with the photo
+    if (full.photoBy) h += `<div class="credit">Photo: ${full.photoByUri ? `<a href="${esc(full.photoByUri)}" target="_blank" rel="noopener">${esc(full.photoBy)}</a>` : esc(full.photoBy)}</div>`;
+  }
+  h += `<b>${esc(p.name)}</b><br>`;
+  h += r ? `<b>${r.mins} min walk</b> (${esc(r.dist)}) · ${esc(p.kind)}` : `${Math.max(1, Math.round(p.mins))} min walk · ${esc(p.kind)}`;
+  if (p.rating) h += `<br>★ ${p.rating.toFixed(1)} (${p.count}) ${esc(PRICE[p.price] || '')}`;
+  if (p.open === true) h += '<br><span class="open">Open now</span>';
+  if (p.open === false) h += '<br><span class="shut">Closed now</span>';
+  if (d === 'loading') h += '<div class="meta">Loading details and route…</div>';
+  if (full) {
+    if (full.summary) h += `<p class="sum">${esc(full.summary)}</p>`;
+    if (full.hours) h += `<div class="meta">Today: ${esc(full.hours)}</div>`;
+    if (full.address) h += `<div class="meta">${esc(full.address)}</div>`;
+    if (full.phone) h += `<div class="meta">${esc(full.phone)}</div>`;
+  }
+  h += `<div style="margin-top:6px"><a href="${esc(dir)}" target="_blank" rel="noopener">Open in Google Maps</a>`
+    + (p.web ? ` · <a href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : '') + '</div></div>';
+  return h;
+}
+
+// Extra details for one place, fetched only when it is clicked (charged per click, so cached)
+async function getDetails(p) {
+  if (details.has(p.id)) return details.get(p.id);
+  try {
+    await p.ref.fetchFields({ fields: ['formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'regularOpeningHours'] });
+    const today = (new Date().getDay() + 6) % 7;     // Google lists hours Monday first; JavaScript counts from Sunday
+    const ph = p.ref.photos && p.ref.photos[0];
+    const by = ph && ph.authorAttributions && ph.authorAttributions[0];
+    const d = {
+      address: p.ref.formattedAddress || '',
+      phone: p.ref.nationalPhoneNumber || '',
+      summary: p.ref.editorialSummary || '',
+      hours: (p.ref.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),  // drop "Monday: "
+      photo: ph ? ph.getURI({ maxWidth: 480, maxHeight: 260 }) : '',
+      photoBy: by ? by.displayName : '', photoByUri: by ? by.uri : ''
+    };
+    details.set(p.id, d);
+    return d;
+  } catch (e) { console.warn('Details failed:', e); return null; }
+}
+
+// Ask Google for the walking route and draw it, unless a newer click has happened meanwhile
+async function getRoute(p, id) {
+  try {
+    const { routes } = await Route.computeRoutes({
+      origin, destination: { lat: p.lat, lng: p.lng }, travelMode: 'WALKING',
+      fields: ['path', 'durationMillis', 'distanceMeters']
+    });
+    const rt = routes && routes[0];
+    if (!rt || id !== selectId) return null;
+    clearRoute();
+    const path = rt.path.map(pt => ({ lat: pt.lat, lng: pt.lng }));
+    routeLine = new google.maps.Polyline({ map, path, strokeColor: '#1a73e8', strokeOpacity: 0.9, strokeWeight: 6, zIndex: 10, clickable: false });
+    const b = new google.maps.LatLngBounds();
+    path.forEach(pt => b.extend(pt));
+    map.fitBounds(b, 90);                              // zoom so the whole route is visible
+    const m = rt.distanceMeters;
+    return { mins: Math.max(1, Math.round(rt.durationMillis / 60000)), dist: m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km' };
+  } catch (e) { console.warn('Route failed:', e); return null; }
+}
+
+// What happens when you click a dot or a list item
+async function select(p, m) {
+  const id = ++selectId;
+  clearRoute();
+  info.setContent(popup(p, details.get(p.id) || 'loading', null));
+  info.open({ map, anchor: m });
+  // Fetch details and route at the same time, then update the popup once both arrive
+  const [d, r] = await Promise.all([getDetails(p), getRoute(p, id)]);
+  if (id !== selectId) return;
+  info.setContent(popup(p, d, r));
+}
+
+function render(list, area, mins) {
+  clearMap();
+  const bounds = new google.maps.LatLngBounds();
+  area.polys.forEach(poly => {
+    areaShapes.push(new google.maps.Polygon({ map, paths: poly, strokeColor: '#2a9d8f', strokeWeight: 2, fillColor: '#2a9d8f', fillOpacity: 0.12, clickable: false }));
+    poly[0].forEach(pt => bounds.extend(pt));
+  });
+  map.fitBounds(bounds, 20);
+
+  list.forEach((p, i) => {
+    const m = new AdvancedMarkerElement({ map, position: { lat: p.lat, lng: p.lng }, content: dot('dot'), title: p.name, gmpClickable: true });
+    m.addListener('click', () => select(p, m));
+    placeMarkers.push(m);
+  });
+
+  $('list').innerHTML = list.map((p, i) => `<li data-i="${i}">
+      <span class="time">${Math.max(1, Math.round(p.mins))} min</span>
+      <span><span class="name">${esc(p.name)}</span><br>
+      <span class="meta">${esc(p.kind)}${p.rating ? ` · ★ ${p.rating.toFixed(1)}` : ''}${PRICE[p.price] ? ' · ' + PRICE[p.price] : ''}${p.open === true ? ' · <span class="open">Open</span>' : p.open === false ? ' · <span class="shut">Closed</span>' : ''}</span></span>
+    </li>`).join('');
+  $('list').onclick = e => {
+    const li = e.target.closest('li'); if (!li) return;
+    const p = list[li.dataset.i], m = placeMarkers[li.dataset.i];
+    select(p, m);
+  };
+
+  status((list.length ? `${list.length} places within a ${mins} minute walk.` : `Nothing matched within ${mins} minutes. Try a longer walk or fewer filters.`)
+    + ` Area: ${area.source}.` + (area.why ? ` (Isochrones API unavailable: ${area.why.slice(0, 60)})` : '')
+    + ` Times: ${timesSource}.`
+    + ` This session: ${callsThisSession} place searches, ${routeElements} walking time lookups.`);
+}
+
+// ---------- Putting it together ----------
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!map) return status('Google Maps has not loaded yet.', true);
+  if (!origin) return status('Set a start point first: type a place, use your location or tap the map.', true);
+  const mins = +$('mins').value;
+  const filter = $('filter').value.trim().toLowerCase();
+  const minRating = +$('minRating').value;
+  const openOnly = $('openNow').checked;
+
+  $('find').disabled = true;
+  try {
+    status('Working out where you can walk…');
+    const area = await walkArea(origin, mins);
+
+    // How far the area reaches from the start, so we know how much ground to search
+    const reach = Math.max(...area.polys.flat(2).map(pt => metres(origin, pt)));
+    const places = await findPlaces(origin, reach, $('type').value);
+
+    status('Checking opening hours…');
+    let list = await Promise.all(places
+      .filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY')
+      .map(async p => {
+        const lat = p.location.lat(), lng = p.location.lng();
+        let open;
+        try { open = await p.isOpen(); } catch (err) { open = undefined; }   // undefined means unknown
+        return {
+          ref: p,                 // keep Google's Place object so we can fetch more details on click
+          id: p.id, name: p.displayName, lat, lng, kind: p.primaryTypeDisplayName || 'Place to eat',
+          rating: p.rating, count: p.userRatingCount, price: p.priceLevel, open,
+          web: p.websiteURI || '', mins: metres(origin, { lat, lng }) * DETOUR / WALK_SPEED / 60
+        };
+      }));
+
+    // Keep only places within reach as the crow flies, then ask Google for the real walk to each one
+    const maxR = mins * 60 * WALK_SPEED;
+    list = list.filter(p => metres(origin, p) <= maxR);
+    if (filter) list = list.filter(p => (p.name + ' ' + p.kind).toLowerCase().includes(filter));
+    try {
+      status(`Timing the walk to ${list.length} places…`);
+      const t = await walkTimesTo(origin, list.map(p => ({ lat: p.lat, lng: p.lng })));
+      list.forEach((p, i) => { p.mins = t[i]; });
+      list = list.filter(p => p.mins <= mins);            // the real test: can you walk there in time?
+      timesSource = 'Google walking routes';
+    } catch (err) {
+      console.warn('Walking times failed, using estimates:', err);
+      list = list.filter(p => inside(p, area.polys));     // fall back to the shape on the map
+      timesSource = 'estimated (' + err.message + ')';
+    }
+    if (minRating) list = list.filter(p => (p.rating || 0) >= minRating);
+    if (openOnly) list = list.filter(p => p.open === true);
+    list.sort((a, b) => a.mins - b.mins);
+
+    render(list, area, mins);
+  } catch (err) {
+    status('Something went wrong: ' + err.message, true);
+  } finally {
+    $('find').disabled = false;
+  }
+});
+}
+</script>
+</body>
+</html>
