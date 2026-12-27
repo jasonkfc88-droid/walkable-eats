@@ -68,6 +68,7 @@ function toItem(el) {
     icon: pickIcon(type, cuisines),
     open: isOpenNow(t.opening_hours),                                 // true, false or undefined (unknown)
     web: t.website || t['contact:website'] || t['brand:website'] || '',
+    menu: t['website:menu'] || t['menu:url'] || t['contact:menu'] || '',  // a link to the menu, when mapped
     vegan: t['diet:vegan'] === 'yes' || t['diet:vegan'] === 'only',
     mins: null                                                        // walking time, filled in later
   };
@@ -84,43 +85,60 @@ function pickIcon(type, cuisines) {
 // ---------- Step 3: Google details, only when a place is tapped ----------
 // OpenStreetMap has no ratings or photos, so on tap we ask Google once for the same place
 // (by name, near the same spot) and remember the answer.
+
+// Asks Google for places matching a name near a point; returns the nearest one within maxM metres
+async function findOnGoogle(query, item, radius, maxM, fields) {
+  const { places } = await state.google.Place.searchByText({
+    textQuery: query, fields: ['location', ...fields],
+    locationBias: { center: { lat: item.lat, lng: item.lng }, radius },
+    maxResultCount: 3
+  });
+  state.placeSearches++;
+  return places
+    .map(pl => ({ pl, d: metres(item, { lat: pl.location.lat(), lng: pl.location.lng() }) }))
+    .filter(x => x.d < maxM)
+    .sort((a, b) => a.d - b.d)[0]?.pl || null;
+}
+
 export async function getDetails(item) {
   if (detailCache.has(item.id)) return detailCache.get(item.id);
+  let p = null;
   try {
-    const { places } = await state.google.Place.searchByText({
-      textQuery: item.name,
-      fields: DETAIL_FIELDS,
-      locationBias: { center: { lat: item.lat, lng: item.lng }, radius: 100 },
-      maxResultCount: 3
-    });
-    state.placeSearches++;
-    // Only trust a match that is really the same place: the nearest result within 120 m
-    const p = places
-      .map(pl => ({ pl, d: metres(item, { lat: pl.location.lat(), lng: pl.location.lng() }) }))
-      .filter(x => x.d < 120)
-      .sort((a, b) => a.d - b.d)[0]?.pl;
-    if (!p) { detailCache.set(item.id, null); return null; }
+    // First try: the exact name within 120 m. Second try: name plus "London" a little wider,
+    // because names in OpenStreetMap and Google sometimes differ slightly.
+    p = await findOnGoogle(item.name, item, 100, 120, DETAIL_FIELDS)
+      || await findOnGoogle(item.name + ' London', item, 250, 250, DETAIL_FIELDS);
+  } catch (e) {
+    // If Google rejects a field (it renames them now and then), ask again with the essentials,
+    // so one bad field can never blank every place
+    console.warn('Details lookup failed, retrying with basic fields:', e);
+    try { p = await findOnGoogle(item.name, item, 150, 150, ['id', 'rating', 'userRatingCount', 'websiteURI', 'googleMapsURI']); }
+    catch (e2) { console.warn('Details retry failed:', e2); return null; }   // not remembered, so a later tap tries again
+  }
+  if (!p) { detailCache.set(item.id, null); return null; }
 
-    let open;
-    try { open = await p.isOpen(); } catch (e) { open = undefined; }
-    const today = (new Date().getDay() + 6) % 7;                     // Google lists hours Monday first
-    const ph = p.photos && p.photos[0];
-    const by = ph && ph.authorAttributions && ph.authorAttributions[0];
-    const d = {
-      rating: p.rating, count: p.userRatingCount, price: p.priceLevel, open,
-      reservable: p.isReservable === true,                          // takes table bookings
-      web: p.websiteURI || '',
-      address: p.formattedAddress || '',
-      phone: p.nationalPhoneNumber || '',
-      summary: p.editorialSummary || '',
-      hours: (p.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),
-      photo: ph ? ph.getURI({ maxWidth: 480, maxHeight: 260 }) : '',
-      photoBy: by ? by.displayName : '',
-      photoByUri: by ? by.uri : ''
-    };
-    detailCache.set(item.id, d);
-    return d;
-  } catch (e) { console.warn('Details failed:', e); return null; }
+  let open;
+  try { open = await p.isOpen(); } catch (e) { open = undefined; }
+  const today = (new Date().getDay() + 6) % 7;                       // Google lists hours Monday first
+  // Up to 6 photos, each with its photographer's credit (Google requires the credit to be shown).
+  // Diners often post menu boards and dishes, so these help people decide.
+  const photos = (p.photos || []).slice(0, 6).map(ph => {
+    const by = ph.authorAttributions && ph.authorAttributions[0];
+    return { url: ph.getURI({ maxWidth: 480, maxHeight: 320 }), by: by ? by.displayName : '', byUri: by ? by.uri : '' };
+  });
+  const d = {
+    rating: p.rating, count: p.userRatingCount, price: p.priceLevel, open,
+    reservable: p.isReservable === true,                            // takes table bookings
+    web: p.websiteURI || '',
+    mapsUrl: p.googleMapsURI || '',                                 // the place's Google Maps page
+    address: p.formattedAddress || '',
+    phone: p.nationalPhoneNumber || '',
+    summary: p.editorialSummary || '',
+    hours: (p.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),
+    photos
+  };
+  detailCache.set(item.id, d);
+  return d;
 }
 
 // ---------- Start point search ----------

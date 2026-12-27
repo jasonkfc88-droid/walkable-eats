@@ -24,6 +24,7 @@ const PATHS = {
   pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   navigate: '<path d="M3 11l18-8-8 18-2-8z"/>',
   pizza: '<path d="M12 3c3.6 0 6.8 1.4 9 3.6L12 21 3 6.6C5.2 4.4 8.4 3 12 3z"/><path d="M4.6 9.2c2-1.4 4.6-2.2 7.4-2.2s5.4.8 7.4 2.2"/><circle cx="10" cy="11.5" r="1"/><circle cx="14" cy="14" r="1"/>',
+  menu: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>',
   route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>'
 };
 

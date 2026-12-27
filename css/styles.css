@@ -204,6 +204,17 @@ input[type=range]::-moz-range-thumb {
 .back { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px 0 4px; border-radius: 10px; color: var(--accent); font-weight: 600; }
 .back:hover { background: var(--accent-soft); }
 .photo { width: 100%; height: 170px; object-fit: cover; border-radius: 16px; margin-top: 6px; display: block; background: var(--surface-2); }
+/* Swipeable photo strip: each photo snaps into place as you swipe */
+.photos {
+  display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 6px -16px 0; padding: 0 16px;
+  scrollbar-width: none;
+}
+.photos::-webkit-scrollbar { display: none; }
+.photos img {
+  flex: none; width: 78%; max-width: 300px; height: 170px; object-fit: cover; border-radius: 16px;
+  scroll-snap-align: start; background: var(--surface-2);
+}
+.photos img:only-child { width: 100%; max-width: none; }
 .credit { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .credit a { color: inherit; }
 .detail-title { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin: 12px 0 4px; line-height: 1.2; }
@@ -219,7 +230,7 @@ input[type=range]::-moz-range-thumb {
   display: inline-flex; justify-content: center; align-items: center; gap: 8px; height: 46px;
   border-radius: 14px; font-weight: 600; text-decoration: none; background: var(--surface-2); color: var(--ink);
 }
-.action.main { background: var(--accent); color: var(--accent-ink); }
+.action.main { background: var(--accent); color: var(--accent-ink); grid-column: 1 / -1; }
 .loading { color: var(--muted); font-size: 13px; }
 
 /* ---------- Map markers ---------- */

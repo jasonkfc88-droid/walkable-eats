@@ -2,7 +2,7 @@
 // list.js: the results list and the place detail card in the sheet
 // ============================================================
 import { $, esc, safeUrl, formatDistance } from './utils.js';
-import { PRICE, BOOKING_URL } from './config.js';
+import { PRICE, OPENTABLE_AFFILIATE_URL } from './config.js';
 import { icon, stars } from './icons.js';
 import { state } from './state.js';
 
@@ -72,11 +72,14 @@ export function renderDetail(p, d, r, onBack) {
   const web = safeUrl((full && full.web) || p.web);
 
   let h = `<button type="button" class="back" id="backBtn">${icon('back', 18)} Results</button>`;
-  if (full && safeUrl(full.photo)) {
-    h += `<img class="photo" src="${esc(full.photo)}" alt="">`;
-    // Google requires the photographer's credit to be shown with the photo
-    if (full.photoBy) h += `<div class="credit">Photo: ${safeUrl(full.photoByUri)
-      ? `<a href="${esc(full.photoByUri)}" target="_blank" rel="noopener noreferrer">${esc(full.photoBy)}</a>` : esc(full.photoBy)}</div>`;
+  // Swipeable photo strip. Google requires each photographer's credit to be shown with the photos.
+  const photos = (full?.photos || []).filter(ph => safeUrl(ph.url));
+  if (photos.length) {
+    h += `<div class="photos">${photos.map((ph, i) =>
+      `<img src="${esc(ph.url)}" alt="" ${i ? 'loading="lazy"' : ''}>`).join('')}</div>`;
+    const credits = [...new Map(photos.filter(ph => ph.by).map(ph => [ph.by, ph])).values()].map(ph =>
+      safeUrl(ph.byUri) ? `<a href="${esc(ph.byUri)}" target="_blank" rel="noopener noreferrer">${esc(ph.by)}</a>` : esc(ph.by));
+    if (credits.length) h += `<div class="credit">${photos.length > 1 ? 'Photos' : 'Photo'}: ${credits.join(', ')}</div>`;
   }
   h += `<h2 class="detail-title">${esc(p.name)}</h2>`;
   h += `<div class="meta">${[esc(p.kind), PRICE[full?.price] || '', openLabel(open)].filter(Boolean).join('<span>·</span>')}</div>`;
@@ -96,14 +99,22 @@ export function renderDetail(p, d, r, onBack) {
     h += '</ul>';
   }
 
-  // Buttons: directions always; "Book a table" when Google says the place takes reservations;
-  // the website when there is one
-  const buttons = [`<a class="action main" data-track="directions" href="${esc(directions)}" target="_blank" rel="noopener noreferrer">${icon('navigate', 18)} Directions</a>`];
-  if (full && full.reservable) {
-    const book = BOOKING_URL.replace('{name}', encodeURIComponent(p.name)).replace('{lat}', p.lat).replace('{lng}', p.lng);
-    buttons.push(`<a class="action" data-track="book" href="${esc(book)}" target="_blank" rel="noopener sponsored">${icon('clock', 18)} Book a table</a>`);
-  }
-  if (web) buttons.push(`<a class="action" data-track="website" href="${esc(web)}" target="_blank" rel="noopener noreferrer">${icon('external', 18)} Website</a>`);
+  // Buttons
+  // - Directions: always
+  // - Book a table: when Google says the place takes reservations. Opens its Google Maps page,
+  //   whose Reserve button works with every booking system (or OpenTable once you are an affiliate)
+  // - Menu: the menu link from OpenStreetMap when someone has mapped it, otherwise the Google Maps
+  //   page, which shows the menu and diners' menu photos
+  // - Website: when there is one
+  const mapsUrl = safeUrl(full?.mapsUrl);
+  const menuUrl = safeUrl(p.menu) || mapsUrl;
+  const bookUrl = OPENTABLE_AFFILIATE_URL ? safeUrl(OPENTABLE_AFFILIATE_URL.replace('{name}', encodeURIComponent(p.name))) : mapsUrl;
+  const button = (cls, track, url, iconName, label, rel = 'noopener noreferrer') =>
+    `<a class="action ${cls}" data-track="${track}" href="${esc(url)}" target="_blank" rel="${rel}">${icon(iconName, 18)} ${label}</a>`;
+  const buttons = [button('main', 'directions', directions, 'navigate', 'Directions')];
+  if (full && full.reservable && bookUrl) buttons.push(button('', 'book', bookUrl, 'clock', 'Book a table', 'noopener sponsored'));
+  if (menuUrl) buttons.push(button('', 'menu', menuUrl, 'menu', safeUrl(p.menu) ? 'Menu' : 'Menu &amp; photos'));
+  if (web) buttons.push(button('', 'website', web, 'external', 'Website'));
   h += `<div class="actions">${buttons.join('')}</div>`;
 
   if (!full && d !== 'loading') h += '<p class="loading">No extra details found for this place.</p>';

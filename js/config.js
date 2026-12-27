@@ -23,10 +23,12 @@ export const VALHALLA_URL = 'https://valhalla1.openstreetmap.de';
 export const VALHALLA_MAX_TARGETS = 99;   // the server allows 100 locations per request (1 start + 99 places)
 
 // ---------- Money ----------
-// Booking button, shown only for places Google says take reservations. {name}, {lat} and {lng}
-// are filled in for each place; metroId=72 keeps OpenTable's search in London.
-// When you join OpenTable's affiliate programme, add your reference to the end of this link.
-export const BOOKING_URL = 'https://www.opentable.co.uk/s?term={name}&metroId=72&latitude={lat}&longitude={lng}';
+// Booking. "Book a table" shows for places Google says take reservations, and opens the place's
+// Google Maps page, whose Reserve button covers every booking system (OpenTable, TheFork,
+// SevenRooms, the restaurant's own). Once you are an OpenTable affiliate, put your Partnerize
+// tracking link here (with {name} where the restaurant name goes) and restaurants that are on
+// OpenTable can be sent there instead, so you earn commission.
+export const OPENTABLE_AFFILIATE_URL = '';
 
 // ---------- Visitor numbers ----------
 // Your GoatCounter site code (the "walkableeats" part of walkableeats.goatcounter.com).
@@ -54,7 +56,7 @@ export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Tha
 
 // Fields fetched from Google only when a place is tapped (one lookup per tap, remembered after)
 export const DETAIL_FIELDS = ['id', 'location', 'rating', 'userRatingCount', 'priceLevel', 'regularOpeningHours',
-  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'isReservable'];
+  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'isReservable', 'googleMapsURI'];
 
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };
