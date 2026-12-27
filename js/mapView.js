@@ -1,29 +1,27 @@
 // ============================================================
-// mapView.js: everything drawn on the map (start point, area, dots, route, popup)
+// mapView.js: everything drawn on the map (start point, area, dots, route)
 // ============================================================
 import { state } from './state.js';
-import { esc, formatDistance } from './utils.js';
-import { PRICE } from './config.js';
-import { getDetails } from './places.js';
-import { walkingRoute } from './walking.js';
 
 let startMarker = null;
 let areaShapes = [];
 let placeMarkers = [];
-let routeLine = null;
-let selectId = 0;     // counts clicks, so a slow answer for an old click is ignored
+let routeLines = [];
 
-// A small coloured circle used as a map marker (styled by .dot or .start in styles.css)
+const BLUE = '#2563eb';
+const NAVY = '#1e3a8a';
+
+// A small circle used as a map marker (styled by .dot or .start in styles.css)
 function dot(cls) { const d = document.createElement('div'); d.className = cls; return d; }
 
 export function drawStart(origin, label) {
   if (startMarker) startMarker.map = null;
-  startMarker = new state.google.AdvancedMarkerElement({ map: state.map, position: origin, content: dot('start'), title: label || 'Start' });
+  startMarker = new state.google.AdvancedMarkerElement({ map: state.map, position: origin, content: dot('start'), title: label || 'Start', zIndex: 1000 });
   state.map.panTo(origin);
   state.map.setZoom(15);
 }
 
-function clearRoute() { if (routeLine) { routeLine.setMap(null); routeLine = null; } }
+export function clearRoute() { routeLines.forEach(l => l.setMap(null)); routeLines = []; }
 
 export function clearResults() {
   areaShapes.forEach(s => s.setMap(null)); areaShapes = [];
@@ -31,86 +29,61 @@ export function clearResults() {
   clearRoute();
 }
 
-// Shades the walkable area and zooms the map to fit it
+// Shades the walkable area and fits the map to it
 export function drawArea(area) {
   const bounds = new google.maps.LatLngBounds();
   area.polys.forEach(poly => {
     areaShapes.push(new google.maps.Polygon({
       map: state.map, paths: poly, clickable: false,
-      strokeColor: '#2a9d8f', strokeWeight: 2, fillColor: '#2a9d8f', fillOpacity: 0.12
+      strokeColor: BLUE, strokeOpacity: .7, strokeWeight: 2, fillColor: BLUE, fillOpacity: .08
     }));
     poly[0].forEach(pt => bounds.extend(pt));
   });
-  state.map.fitBounds(bounds, 20);
+  state.map.fitBounds(bounds, fitPadding());
 }
 
-// One orange dot per place; returns the markers in the same order as the list
-export function drawPlaces(list) {
-  placeMarkers = list.map(p => {
+// One blue dot per place. onPick(index) runs when a dot is tapped.
+export function drawPlaces(list, onPick) {
+  placeMarkers = list.map((p, i) => {
     const m = new state.google.AdvancedMarkerElement({
       map: state.map, position: { lat: p.lat, lng: p.lng }, content: dot('dot'), title: p.name, gmpClickable: true
     });
-    m.addListener('click', () => select(p, m));
+    m.addListener('click', () => onPick(i));
     return m;
   });
-  return placeMarkers;
 }
 
-// Builds the popup. p = basic info, d = extra details (or 'loading'), r = walking route summary
-function popupHtml(p, d, r) {
-  const o = state.origin;
-  const gmaps = `https://www.google.com/maps/dir/?api=1&origin=${o.lat},${o.lng}&destination=${p.lat},${p.lng}&destination_place_id=${encodeURIComponent(p.id)}&travelmode=walking`;
-  const full = d && typeof d === 'object' ? d : null;
-  let h = '<div class="iw">';
-  if (full && full.photo) {
-    h += `<img class="photo" src="${esc(full.photo)}" alt="">`;
-    // Google requires the photographer's credit to be shown with the photo
-    if (full.photoBy) h += `<div class="credit">Photo: ${full.photoByUri
-      ? `<a href="${esc(full.photoByUri)}" target="_blank" rel="noopener">${esc(full.photoBy)}</a>` : esc(full.photoBy)}</div>`;
-  }
-  h += `<b>${esc(p.name)}</b><br>`;
-  h += r ? `<b>${r.mins} min walk</b> (${esc(formatDistance(r.metres))}) · ${esc(p.kind)}`
-         : `${Math.max(1, Math.round(p.mins))} min walk · ${esc(p.kind)}`;
-  if (p.rating) h += `<br>★ ${p.rating.toFixed(1)} (${p.count}) ${esc(PRICE[p.price] || '')}`;
-  if (p.open === true) h += '<br><span class="open">Open now</span>';
-  if (p.open === false) h += '<br><span class="shut">Closed now</span>';
-  if (d === 'loading') h += '<div class="meta">Loading details and route…</div>';
-  if (full) {
-    if (full.summary) h += `<p class="sum">${esc(full.summary)}</p>`;
-    if (full.hours) h += `<div class="meta">Today: ${esc(full.hours)}</div>`;
-    if (full.address) h += `<div class="meta">${esc(full.address)}</div>`;
-    if (full.phone) h += `<div class="meta">${esc(full.phone)}</div>`;
-  }
-  h += `<div class="links"><a href="${esc(gmaps)}" target="_blank" rel="noopener">Open in Google Maps</a>`
-    + (p.web ? ` · <a href="${esc(p.web)}" target="_blank" rel="noopener">Website</a>` : '') + '</div></div>';
-  return h;
-}
-
-// Draws the walking route as a blue line and zooms to show all of it
-function drawRoute(route) {
-  clearRoute();
-  routeLine = new google.maps.Polyline({
-    map: state.map, path: route.path, clickable: false,
-    strokeColor: '#1a73e8', strokeOpacity: 0.9, strokeWeight: 6, zIndex: 10
+// Makes one dot bigger and darker; -1 clears the highlight
+export function highlight(i) {
+  placeMarkers.forEach((m, j) => {
+    m.content.classList.toggle('selected', j === i);
+    m.zIndex = j === i ? 999 : null;
   });
+}
+
+// The walking route: a dark outline under a blue line, so it stands out in light and dark mode
+export function drawRoute(route) {
+  clearRoute();
+  routeLines = [
+    new google.maps.Polyline({ map: state.map, path: route.path, clickable: false, strokeColor: NAVY, strokeOpacity: .9, strokeWeight: 9, zIndex: 9 }),
+    new google.maps.Polyline({ map: state.map, path: route.path, clickable: false, strokeColor: BLUE, strokeOpacity: 1, strokeWeight: 5, zIndex: 10 })
+  ];
   const b = new google.maps.LatLngBounds();
   route.path.forEach(pt => b.extend(pt));
-  state.map.fitBounds(b, 90);
+  state.map.fitBounds(b, fitPadding());
 }
 
-// What happens when you click a dot or a list item
-export async function select(p, marker) {
-  const id = ++selectId;
-  clearRoute();
-  state.info.setContent(popupHtml(p, 'loading', null));
-  state.info.open({ map: state.map, anchor: marker });
+// After switching light/dark the map is rebuilt, so move everything onto the new map
+export function moveToMap() {
+  if (startMarker) startMarker.map = state.map;
+  areaShapes.forEach(s => s.setMap(state.map));
+  placeMarkers.forEach(m => { m.map = state.map; });
+  routeLines.forEach(l => l.setMap(state.map));
+}
 
-  // Fetch details and route at the same time, then update the popup once both arrive
-  const [d, r] = await Promise.all([
-    getDetails(p),
-    walkingRoute(state.origin, { lat: p.lat, lng: p.lng }).catch(e => { console.warn('Route failed:', e); return null; })
-  ]);
-  if (id !== selectId) return;          // a newer click has happened: ignore this one
-  if (r) drawRoute(r);
-  state.info.setContent(popupHtml(p, d, r));
+// Keep fitted shapes clear of the search bar and the sheet that cover parts of the map
+function fitPadding() {
+  if (matchMedia('(min-width: 900px)').matches) return { top: 40, right: 80, bottom: 40, left: 440 };
+  const sheet = document.getElementById('sheet').getBoundingClientRect().height;
+  return { top: 90, right: 30, bottom: sheet + 20, left: 30 };
 }

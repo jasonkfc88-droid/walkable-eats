@@ -29,5 +29,20 @@ export const PLACE_FIELDS = ['id', 'displayName', 'location', 'primaryTypeDispla
 // Extra fields fetched only when you click a place
 export const DETAIL_FIELDS = ['formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'regularOpeningHours'];
 
+// The type tiles: label, icon name (see icons.js) and the Google place types each one searches
+export const TYPES = [
+  { label: 'All', icon: 'grid', types: 'restaurant,cafe,coffee_shop,fast_food_restaurant,meal_takeaway,bar,pub,bakery' },
+  { label: 'Dine', icon: 'utensils', types: 'restaurant' },
+  { label: 'Café', icon: 'cup', types: 'cafe,coffee_shop,bakery' },
+  { label: 'Quick', icon: 'burger', types: 'fast_food_restaurant,meal_takeaway' },
+  { label: 'Drinks', icon: 'beer', types: 'bar,pub' }
+];
+
+// Cuisine chips: matched against each place's name and type (e.g. "Japanese Restaurant")
+export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Thai', 'Turkish', 'Mexican', 'Pizza', 'Burger', 'Vegan'];
+
+// The tappable marks under the walking time slider
+export const TIME_TICKS = [5, 10, 15, 20, 25, 30];
+
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };

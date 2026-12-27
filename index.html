@@ -2,77 +2,72 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
 <title>Walkable Eats</title>
+<!-- Inter: a clean modern typeface, as used by many map and travel apps -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
+<!-- Set light or dark before anything draws, so the page never flashes the wrong colours -->
+<script>
+  try {
+    const t = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
 </head>
 <body>
-<div class="app">
-  <aside>
-    <header>
-      <h1>Walkable Eats</h1>
-      <p>Pick a start point and a walking time to see only the places you can actually reach.</p>
-    </header>
-
-    <form id="form">
-      <div>
-        <label for="place">Start point</label>
-        <div class="row">
-          <input id="place" type="text" placeholder="Postcode, station or address" autocomplete="off">
-          <button type="button" id="go" class="fit">Set</button>
-        </div>
-        <div class="row gap-top">
-          <button type="button" id="here">Use my location</button>
-        </div>
-        <div class="meta gap-top">Or tap anywhere on the map.</div>
-      </div>
-
-      <div>
-        <label for="mins">Walking time</label>
-        <div class="mins"><span id="minsOut">10</span> min</div>
-        <input id="mins" type="range" min="5" max="30" step="5" value="10">
-      </div>
-
-      <div class="row">
-        <div>
-          <label for="type">Type</label>
-          <select id="type">
-            <option value="restaurant,cafe,coffee_shop,fast_food_restaurant,meal_takeaway,bar,pub,bakery">Everything</option>
-            <option value="restaurant">Restaurants</option>
-            <option value="cafe,coffee_shop">Cafés</option>
-            <option value="fast_food_restaurant,meal_takeaway">Fast food and takeaway</option>
-            <option value="bar,pub">Pubs and bars</option>
-          </select>
-        </div>
-        <div>
-          <label for="filter">Cuisine or name</label>
-          <input id="filter" type="text" placeholder="e.g. japanese">
-        </div>
-      </div>
-
-      <div class="row">
-        <label class="check"><input type="checkbox" id="openNow"> Open now</label>
-        <div>
-          <label for="minRating">Minimum rating</label>
-          <select id="minRating">
-            <option value="0">Any</option>
-            <option value="3.5">3.5+</option>
-            <option value="4">4.0+</option>
-            <option value="4.5">4.5+</option>
-          </select>
-        </div>
-      </div>
-
-      <button class="primary" id="find" type="submit">Find food</button>
-    </form>
-
-    <div id="status">Loading…</div>
-    <ul id="list"></ul>
-  </aside>
+  <!-- The map fills the whole screen; everything else floats on top of it -->
   <div id="map"></div>
-</div>
 
-<!-- type="module" lets the JavaScript files import from each other -->
-<script type="module" src="js/app.js"></script>
+  <!-- Floating search bar -->
+  <form id="searchForm" class="search" role="search">
+    <span class="search-icon" data-icon="search"></span>
+    <input id="place" type="text" placeholder="Where are you starting from?" autocomplete="off" aria-label="Start point">
+    <button type="button" id="here" class="icon-btn" aria-label="Use my location" data-icon="locate"></button>
+  </form>
+
+  <!-- Floating round buttons on the right -->
+  <div class="map-controls">
+    <button type="button" id="themeToggle" class="fab" aria-label="Switch light or dark mode"></button>
+    <button type="button" id="recenter" class="fab" aria-label="Back to start point" data-icon="pin"></button>
+  </div>
+
+  <!-- Bottom sheet (a floating panel on wide screens) -->
+  <section id="sheet" class="sheet" data-state="peek" aria-label="Search and results">
+    <button type="button" id="handle" class="handle" aria-label="Expand or collapse panel"><span></span></button>
+
+    <div class="sheet-body" id="sheetBody">
+      <!-- Search controls and results -->
+      <div id="browseView">
+        <div class="time">
+          <div class="time-head">
+            <span class="label"><span data-icon="walk"></span> Walking time</span>
+            <span class="time-value"><span id="minsOut">10</span> min</span>
+          </div>
+          <input id="mins" type="range" min="5" max="30" step="1" value="10" aria-label="Walking time in minutes">
+          <div class="ticks" id="ticks"></div>
+        </div>
+
+        <div class="chips types" id="typeChips" role="radiogroup" aria-label="Type of place"></div>
+        <div class="chips scroll" id="cuisineChips" role="radiogroup" aria-label="Cuisine"></div>
+        <div class="chips scroll" id="extraChips" aria-label="Filters"></div>
+
+        <button class="primary" id="find" type="button">Find food</button>
+
+        <p id="status" class="status">Search for a start point or tap the map.</p>
+        <ul id="list" class="results"></ul>
+        <p id="usage" class="usage"></p>
+      </div>
+
+      <!-- Details of the place you tapped -->
+      <div id="detailView" hidden></div>
+    </div>
+  </section>
+
+  <!-- type="module" lets the JavaScript files import from each other -->
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

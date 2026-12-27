@@ -1,26 +1,79 @@
 // ============================================================
-// list.js: the results list in the sidebar
+// list.js: the results list and the place detail card in the sheet
 // ============================================================
-import { $, esc } from './utils.js';
+import { $, esc, formatDistance } from './utils.js';
 import { PRICE } from './config.js';
+import { icon } from './icons.js';
+import { state } from './state.js';
 
-// Shows the list; onPick(index) runs when a row is clicked
+function openLabel(p) {
+  if (p.open === true) return '<span class="open">Open</span>';
+  if (p.open === false) return '<span class="shut">Closed</span>';
+  return '';
+}
+const ratingLabel = p => p.rating ? `<span class="rating">${icon('star', 13)}${p.rating.toFixed(1)}</span>` : '';
+
+// The results list; onPick(index) runs when a row is tapped
 export function renderList(list, onPick) {
   $('list').innerHTML = list.map((p, i) => {
-    const extras = [
-      esc(p.kind),
-      p.rating ? `★ ${p.rating.toFixed(1)}` : '',
-      PRICE[p.price] || '',
-      p.open === true ? '<span class="open">Open</span>' : p.open === false ? '<span class="shut">Closed</span>' : ''
-    ].filter(Boolean).join(' · ');
+    const meta = [ratingLabel(p), esc(p.kind), PRICE[p.price] || '', openLabel(p)].filter(Boolean).join('<span>·</span>');
     return `<li data-i="${i}">
-      <span class="time">${Math.max(1, Math.round(p.mins))} min</span>
-      <span><span class="name">${esc(p.name)}</span><br><span class="meta">${extras}</span></span>
+      <span class="walk">${Math.max(1, Math.round(p.mins))}<small>min</small></span>
+      <span><span class="name">${esc(p.name)}</span><br><span class="meta">${meta}</span></span>
     </li>`;
   }).join('');
-
   $('list').onclick = e => {
     const li = e.target.closest('li');
     if (li) onPick(+li.dataset.i);
   };
+}
+
+// The detail card. p = basic info, d = extra details (or 'loading'), r = walking route summary
+export function renderDetail(p, d, r, onBack) {
+  const o = state.origin;
+  const gmaps = `https://www.google.com/maps/dir/?api=1&origin=${o.lat},${o.lng}&destination=${p.lat},${p.lng}&destination_place_id=${encodeURIComponent(p.id)}&travelmode=walking`;
+  const full = d && typeof d === 'object' ? d : null;
+  const mins = r ? r.mins : Math.max(1, Math.round(p.mins));
+
+  let h = `<button type="button" class="back" id="backBtn">${icon('back', 18)} Results</button>`;
+  if (full && full.photo) {
+    h += `<img class="photo" src="${esc(full.photo)}" alt="">`;
+    // Google requires the photographer's credit to be shown with the photo
+    if (full.photoBy) h += `<div class="credit">Photo: ${full.photoByUri
+      ? `<a href="${esc(full.photoByUri)}" target="_blank" rel="noopener">${esc(full.photoBy)}</a>` : esc(full.photoBy)}</div>`;
+  }
+  h += `<h2 class="detail-title">${esc(p.name)}</h2>`;
+  h += `<div class="meta">${[esc(p.kind), PRICE[p.price] || '', openLabel(p)].filter(Boolean).join('<span>·</span>')}</div>`;
+
+  h += '<div class="stats">';
+  h += `<span class="stat blue">${icon('walk', 16)} ${mins} min${r ? ' · ' + esc(formatDistance(r.metres)) : ''}</span>`;
+  if (p.rating) h += `<span class="stat">${icon('star', 16)} ${p.rating.toFixed(1)} <span class="meta">(${p.count})</span></span>`;
+  h += '</div>';
+
+  if (d === 'loading') h += '<p class="loading">Loading details and walking route…</p>';
+  if (full) {
+    if (full.summary) h += `<p class="summary">${esc(full.summary)}</p>`;
+    h += '<ul class="info">';
+    if (full.hours) h += `<li>${icon('clock', 18)}<span>Today: ${esc(full.hours)}</span></li>`;
+    if (full.address) h += `<li>${icon('pin', 18)}<span>${esc(full.address)}</span></li>`;
+    if (full.phone) h += `<li>${icon('phone', 18)}<span>${esc(full.phone)}</span></li>`;
+    h += '</ul>';
+  }
+
+  h += '<div class="actions">';
+  h += `<a class="action main" href="${esc(gmaps)}" target="_blank" rel="noopener">${icon('navigate', 18)} Directions</a>`;
+  h += p.web
+    ? `<a class="action" href="${esc(p.web)}" target="_blank" rel="noopener">${icon('external', 18)} Website</a>`
+    : '<span></span>';
+  h += '</div>';
+
+  $('detailView').innerHTML = h;
+  $('backBtn').onclick = onBack;
+}
+
+// Swap between the search/results view and the detail card
+export function showDetailView(show) {
+  $('detailView').hidden = !show;
+  $('browseView').hidden = show;
+  $('sheetBody').scrollTop = 0;
 }
