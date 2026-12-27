@@ -108,7 +108,7 @@ export async function getDetails(item) {
     const by = ph && ph.authorAttributions && ph.authorAttributions[0];
     const d = {
       rating: p.rating, count: p.userRatingCount, price: p.priceLevel, open,
-      reservable: p.reservable === true,                            // takes table bookings
+      reservable: p.isReservable === true,                          // takes table bookings
       web: p.websiteURI || '',
       address: p.formattedAddress || '',
       phone: p.nationalPhoneNumber || '',

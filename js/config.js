@@ -54,7 +54,7 @@ export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Tha
 
 // Fields fetched from Google only when a place is tapped (one lookup per tap, remembered after)
 export const DETAIL_FIELDS = ['id', 'location', 'rating', 'userRatingCount', 'priceLevel', 'regularOpeningHours',
-  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'reservable'];
+  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'isReservable'];
 
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };
