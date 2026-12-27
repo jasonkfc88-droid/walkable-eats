@@ -18,7 +18,7 @@ version = time.strftime('%Y%m%d%H%M%S')
 # Every outside service the app is allowed to use, and what for
 ALLOWED = {
     'default-src': ["'self'"],
-    'script-src': ["'self'", 'https://maps.googleapis.com', 'https://*.gstatic.com', 'https://gc.zgo.at'],
+    'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://maps.googleapis.com', 'https://*.gstatic.com', 'https://gc.zgo.at'],
     'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],   # Google Maps sets styles inline
     'font-src': ['https://fonts.gstatic.com'],
     'img-src': ["'self'", 'data:', 'blob:', 'https://*.googleapis.com', 'https://*.gstatic.com', 'https://*.google.com',
