@@ -96,9 +96,10 @@ export function renderDetail(p, d, r, onBack) {
     h += '</ul>';
   }
 
-  // Buttons: directions always; "Book a table" for restaurants; the website when there is one
+  // Buttons: directions always; "Book a table" when Google says the place takes reservations;
+  // the website when there is one
   const buttons = [`<a class="action main" data-track="directions" href="${esc(directions)}" target="_blank" rel="noopener noreferrer">${icon('navigate', 18)} Directions</a>`];
-  if (p.type === 'restaurant') {
+  if (full && full.reservable) {
     const book = BOOKING_URL.replace('{name}', encodeURIComponent(p.name)).replace('{lat}', p.lat).replace('{lng}', p.lng);
     buttons.push(`<a class="action" data-track="book" href="${esc(book)}" target="_blank" rel="noopener sponsored">${icon('clock', 18)} Book a table</a>`);
   }

@@ -23,9 +23,10 @@ export const VALHALLA_URL = 'https://valhalla1.openstreetmap.de';
 export const VALHALLA_MAX_TARGETS = 99;   // the server allows 100 locations per request (1 start + 99 places)
 
 // ---------- Money ----------
-// Booking button for restaurants. {name}, {lat} and {lng} are filled in for each place.
+// Booking button, shown only for places Google says take reservations. {name}, {lat} and {lng}
+// are filled in for each place; metroId=72 keeps OpenTable's search in London.
 // When you join OpenTable's affiliate programme, add your reference to the end of this link.
-export const BOOKING_URL = 'https://www.opentable.co.uk/s?term={name}&latitude={lat}&longitude={lng}';
+export const BOOKING_URL = 'https://www.opentable.co.uk/s?term={name}&metroId=72&latitude={lat}&longitude={lng}';
 
 // ---------- Visitor numbers ----------
 // Your GoatCounter site code (the "walkableeats" part of walkableeats.goatcounter.com).
@@ -53,7 +54,7 @@ export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Tha
 
 // Fields fetched from Google only when a place is tapped (one lookup per tap, remembered after)
 export const DETAIL_FIELDS = ['id', 'location', 'rating', 'userRatingCount', 'priceLevel', 'regularOpeningHours',
-  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos'];
+  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'reservable'];
 
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };
