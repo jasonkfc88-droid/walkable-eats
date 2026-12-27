@@ -1,0 +1,77 @@
+/* ---------- Colours and basics ---------- */
+:root {
+  --ink: #1b1b1b;
+  --muted: #666;
+  --line: #e4e4e4;
+  --accent: #e4572e;   /* orange: buttons, dots, times */
+  --area: #2a9d8f;     /* teal: the walkable area */
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%;
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink); background: #fff;
+}
+
+/* ---------- Page layout: sidebar on the left, map on the right ---------- */
+.app { display: grid; grid-template-columns: 380px 1fr; grid-template-areas: "side map"; height: 100%; }
+aside { grid-area: side; display: flex; flex-direction: column; border-right: 1px solid var(--line); overflow: hidden; }
+#map { grid-area: map; height: 100%; background: #eef0f1; }
+
+header { padding: 18px 18px 6px; }
+h1 { margin: 0; font-size: 24px; }
+header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+/* ---------- Form controls ---------- */
+form { padding: 10px 18px 14px; display: grid; gap: 10px; border-bottom: 1px solid var(--line); }
+label { font-size: 13px; font-weight: 600; display: block; margin-bottom: 4px; }
+input, select, button { font: inherit; font-size: 16px; }
+input[type=text], input[type=password], select {
+  width: 100%; padding: 9px 10px; border: 1px solid #ccc; border-radius: 8px; background: #fff;
+}
+input[type=range] { width: 100%; }
+.row { display: flex; gap: 8px; align-items: end; }
+.row > * { flex: 1; }
+.row > .fit { flex: 0 0 auto; }
+.gap-top { margin-top: 6px; }
+
+button { padding: 10px 12px; border-radius: 8px; border: 1px solid #ccc; background: #f6f6f6; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:disabled { opacity: .6; cursor: wait; }
+
+.mins { font-size: 28px; font-weight: 700; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; font-weight: 400; }
+.check input { width: 18px; height: 18px; }
+
+/* ---------- Status line and results list ---------- */
+#status { padding: 8px 18px; font-size: 13px; color: var(--muted); min-height: 34px; }
+#status.err { color: #b00020; }
+
+#list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+#list li { padding: 10px 18px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; gap: 12px; align-items: baseline; }
+#list li:hover { background: #fafafa; }
+.time { font-weight: 700; color: var(--accent); white-space: nowrap; min-width: 62px; }
+.name { font-weight: 600; }
+.meta { font-size: 13px; color: var(--muted); }
+.open { color: #1e7d32; }
+.shut { color: #b00020; }
+
+/* ---------- Map markers ---------- */
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: pointer; }
+.start { width: 18px; height: 18px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+
+/* ---------- Popup on the map ---------- */
+.iw { font: 14px/1.4 system-ui, sans-serif; max-width: 280px; }
+.iw a { color: var(--accent); }
+.iw .photo { display: block; width: 100%; height: 140px; object-fit: cover; border-radius: 8px; margin-bottom: 2px; }
+.iw .credit { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.iw .sum { margin: 6px 0; }
+.iw .links { margin-top: 6px; }
+
+/* ---------- Phones: map on top, controls and list underneath ---------- */
+@media (max-width: 700px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: 42vh auto; grid-template-areas: "map" "side"; height: auto; }
+  #map { height: 42vh; }
+  aside { border-right: 0; overflow: visible; }
+  #list { overflow: visible; }
+}
