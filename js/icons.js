@@ -23,6 +23,7 @@ const PATHS = {
   phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   navigate: '<path d="M3 11l18-8-8 18-2-8z"/>',
+  pizza: '<path d="M12 3c3.6 0 6.8 1.4 9 3.6L12 21 3 6.6C5.2 4.4 8.4 3 12 3z"/><path d="M4.6 9.2c2-1.4 4.6-2.2 7.4-2.2s5.4.8 7.4 2.2"/><circle cx="10" cy="11.5" r="1"/><circle cx="14" cy="14" r="1"/>',
   route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7.5a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16"/>'
 };
 
@@ -33,4 +34,17 @@ export function icon(name, size = 20) {
 // Fills every element written as <span data-icon="name"> in the page with its icon
 export function fillIcons(root = document) {
   root.querySelectorAll('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
+}
+
+// Five stars, filled in to match the rating (4.6 → four full stars and most of the fifth).
+// Two rows of stars sit on top of each other: grey ones underneath, and blue ones on top
+// that are cut off at the right width.
+const STAR = '<path d="M12 2.8l2.8 5.7 6.3.9-4.6 4.4 1.1 6.2L12 17l-5.6 3 1.1-6.2-4.6-4.4 6.3-.9z"/>';
+export function stars(rating, size = 14) {
+  const row = Array.from({ length: 5 }, () =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor">${STAR}</g></svg>`).join('');
+  const pct = Math.max(0, Math.min(100, rating / 5 * 100));
+  return `<span class="stars" role="img" aria-label="Rated ${rating.toFixed(1)} out of 5">`
+    + `<span class="stars-row empty">${row}</span>`
+    + `<span class="stars-row full" style="width:${pct}%">${row}</span></span>`;
 }

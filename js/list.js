@@ -3,7 +3,7 @@
 // ============================================================
 import { $, esc, formatDistance } from './utils.js';
 import { PRICE } from './config.js';
-import { icon } from './icons.js';
+import { icon, stars } from './icons.js';
 import { state } from './state.js';
 
 function openLabel(p) {
@@ -11,15 +11,34 @@ function openLabel(p) {
   if (p.open === false) return '<span class="shut">Closed</span>';
   return '';
 }
-const ratingLabel = p => p.rating ? `<span class="rating">${icon('star', 13)}${p.rating.toFixed(1)}</span>` : '';
+const ratingLabel = p => p.rating ? `<span class="rating">${stars(p.rating, 13)}<span class="count">(${p.count})</span></span>` : '';
+
+// The square picture beside each result. We try the place's website icon (for chains this is
+// usually their logo). Underneath sits the category icon, so if the website has no icon, or the
+// place has no website, the image removes itself and the category icon shows instead. The image stays invisible until it
+// has fully loaded, so a slow website never leaves an empty square.
+function logo(p) {
+  let host = '';
+  try { host = p.web ? new URL(p.web).hostname.replace(/^www\./, '') : ''; } catch (e) {}
+  const img = host
+    ? `<img src="https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico" alt="" loading="lazy"
+         onerror="this.remove()" onload="if (this.naturalWidth < 16) this.remove(); else this.classList.add('ok')">`
+    : '';
+  return `<span class="logo">${icon(p.icon || 'utensils', 22)}${img}</span>`;
+}
 
 // The results list; onPick(index) runs when a row is tapped
 export function renderList(list, onPick) {
   $('list').innerHTML = list.map((p, i) => {
-    const meta = [ratingLabel(p), esc(p.kind), PRICE[p.price] || '', openLabel(p)].filter(Boolean).join('<span>·</span>');
+    const meta = [esc(p.kind), PRICE[p.price] || '', openLabel(p)].filter(Boolean).join('<span>·</span>');
     return `<li data-i="${i}">
+      ${logo(p)}
+      <span class="row-main">
+        <span class="name">${esc(p.name)}</span>
+        ${ratingLabel(p)}
+        <span class="meta">${meta}</span>
+      </span>
       <span class="walk">${Math.max(1, Math.round(p.mins))}<small>min</small></span>
-      <span><span class="name">${esc(p.name)}</span><br><span class="meta">${meta}</span></span>
     </li>`;
   }).join('');
   $('list').onclick = e => {
@@ -47,7 +66,7 @@ export function renderDetail(p, d, r, onBack) {
 
   h += '<div class="stats">';
   h += `<span class="stat blue">${icon('walk', 16)} ${mins} min${r ? ' · ' + esc(formatDistance(r.metres)) : ''}</span>`;
-  if (p.rating) h += `<span class="stat">${icon('star', 16)} ${p.rating.toFixed(1)} <span class="meta">(${p.count})</span></span>`;
+  if (p.rating) h += `<span class="stat">${stars(p.rating, 16)} <span class="meta">${p.count} reviews</span></span>`;
   h += '</div>';
 
   if (d === 'loading') h += '<p class="loading">Loading details and walking route…</p>';

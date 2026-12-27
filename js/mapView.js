@@ -2,6 +2,7 @@
 // mapView.js: everything drawn on the map (start point, area, dots, route)
 // ============================================================
 import { state } from './state.js';
+import { icon } from './icons.js';
 
 let startMarker = null;
 let areaShapes = [];
@@ -12,7 +13,12 @@ const BLUE = '#2563eb';
 const NAVY = '#1e3a8a';
 
 // A small circle used as a map marker (styled by .dot or .start in styles.css)
-function dot(cls) { const d = document.createElement('div'); d.className = cls; return d; }
+function dot(cls, iconName) {
+  const d = document.createElement('div');
+  d.className = cls;
+  if (iconName) d.innerHTML = icon(iconName, 14);   // e.g. a coffee cup for a café
+  return d;
+}
 
 export function drawStart(origin, label) {
   if (startMarker) startMarker.map = null;
@@ -46,7 +52,7 @@ export function drawArea(area) {
 export function drawPlaces(list, onPick) {
   placeMarkers = list.map((p, i) => {
     const m = new state.google.AdvancedMarkerElement({
-      map: state.map, position: { lat: p.lat, lng: p.lng }, content: dot('dot'), title: p.name, gmpClickable: true
+      map: state.map, position: { lat: p.lat, lng: p.lng }, content: dot('dot', p.icon), title: p.name, gmpClickable: true
     });
     m.addListener('click', () => onPick(i));
     return m;

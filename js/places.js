@@ -3,7 +3,17 @@
 // ============================================================
 import { state } from './state.js';
 import { offset, metres, setStatus } from './utils.js';
-import { MAX_PLACE_SEARCHES, PLACE_FIELDS, DETAIL_FIELDS } from './config.js';
+import { MAX_PLACE_SEARCHES, PLACE_FIELDS, DETAIL_FIELDS, CATEGORIES, DEFAULT_CATEGORY_ICON } from './config.js';
+
+// Picks the icon for a place: its main type first, then any of its other types
+function categoryIcon(p) {
+  const all = [p.primaryType, ...(p.types || [])].filter(Boolean);
+  for (const t of all) {
+    const c = CATEGORIES.find(c => c.types.includes(t));
+    if (c) return c.icon;
+  }
+  return DEFAULT_CATEGORY_ICON;
+}
 
 const searchCache = new Map();    // remembers search results so repeat searches cost nothing
 const detailCache = new Map();    // remembers clicked place details for the same reason
@@ -59,6 +69,7 @@ export async function toItem(p) {
     name: p.displayName,
     lat: p.location.lat(), lng: p.location.lng(),
     kind: p.primaryTypeDisplayName || 'Place to eat',
+    icon: categoryIcon(p),        // which icon to show on the map and in the list
     rating: p.rating, count: p.userRatingCount, price: p.priceLevel,
     open,
     web: p.websiteURI || '',

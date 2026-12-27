@@ -23,7 +23,7 @@ export const DEFAULT_CENTER = { lat: 51.5074, lng: -0.1278 };   // central Londo
 
 // Place fields fetched for every result. These set the price tier of each search:
 // rating, price level and opening hours put it in the Enterprise tier.
-export const PLACE_FIELDS = ['id', 'displayName', 'location', 'primaryTypeDisplayName', 'rating', 'userRatingCount',
+export const PLACE_FIELDS = ['id', 'displayName', 'location', 'primaryType', 'types', 'primaryTypeDisplayName', 'rating', 'userRatingCount',
   'priceLevel', 'regularOpeningHours', 'utcOffsetMinutes', 'businessStatus', 'googleMapsURI', 'websiteURI'];
 
 // Extra fields fetched only when you click a place
@@ -43,6 +43,16 @@ export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Tha
 
 // The tappable marks under the walking time slider
 export const TIME_TICKS = [5, 10, 15, 20, 25, 30];
+
+// Which icon each kind of place gets on the map and in the list.
+// Checked in order against the place's Google types; the first match wins.
+export const CATEGORIES = [
+  { icon: 'cup', types: ['cafe', 'coffee_shop', 'bakery', 'tea_house', 'cafeteria', 'dessert_shop', 'ice_cream_shop'] },
+  { icon: 'beer', types: ['bar', 'pub', 'wine_bar', 'night_club', 'cocktail_bar'] },
+  { icon: 'burger', types: ['fast_food_restaurant', 'meal_takeaway', 'hamburger_restaurant', 'sandwich_shop', 'food_court'] },
+  { icon: 'pizza', types: ['pizza_restaurant'] }
+];
+export const DEFAULT_CATEGORY_ICON = 'utensils';   // restaurants and anything else
 
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };
