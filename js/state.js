@@ -11,6 +11,7 @@ export const state = {
   origin: null,       // the start point, { lat, lng }
 
   // Counters shown in the status line so you can keep an eye on costs
-  placeSearches: 0,
-  routeLookups: 0
+  placeSearches: 0,   // paid Google place lookups
+  routeLookups: 0,    // paid Google walking routes
+  freeLookups: 0      // free walking times from Valhalla
 };

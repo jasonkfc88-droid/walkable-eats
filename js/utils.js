@@ -43,3 +43,12 @@ export function inside(p, polys) {
 
 // 450 → "450 m", 1234 → "1.2 km"
 export const formatDistance = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km';
+
+// Only lets ordinary web links through. A link from outside data such as "javascript:..."
+// could run code when tapped, so anything that is not http or https becomes an empty string.
+export function safeUrl(u) {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch (e) { return ''; }
+}

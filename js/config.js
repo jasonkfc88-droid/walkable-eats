@@ -2,57 +2,58 @@
 // config.js: every setting you might want to change, in one place
 // ============================================================
 
-// Your Google Maps API key. Paste it between the quotes so every device works without typing it in.
-// Only safe because the key is restricted to your web addresses and these Maps APIs,
-// with daily quotas and a budget alert set in Google Cloud Console.
+// Your Google Maps API key. Only safe in a public file because the key is restricted to your
+// web addresses and to these Maps APIs, with a budget alert set in Google Cloud Console.
 export const BUILT_IN_KEY = 'AIzaSyArcw5EZDSd-O1CR51gpYw9xNjDRNicNXc';
 
-// Your Map ID from Google Cloud Console (it carries your map style, e.g. no shop and park icons).
-// Linked to the "walkable eats" map style. 'DEMO_MAP_ID' is Google's test ID with the normal look.
+// Your Map ID from Google Cloud Console (it carries your light and dark map styles).
 export const MAP_ID = 'aa5e7933c8409cfd96627757';
 
-// Walking assumptions (only used for rough estimates; real times come from Google)
-export const WALK_SPEED = 1.39;   // metres per second, roughly 5 km/h
+// ---------- Free open data services (no key, no cost) ----------
+// OpenStreetMap restaurant data. Volunteer run, so we try each copy in turn if one is busy.
+export const OVERPASS_MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
+// Valhalla: open source routing on OpenStreetMap, run by the FOSSGIS community.
+// Used for the walkable area and the walking time to every place.
+export const VALHALLA_URL = 'https://valhalla1.openstreetmap.de';
+export const VALHALLA_MAX_TARGETS = 99;   // the server allows 100 locations per request (1 start + 99 places)
+
+// ---------- Money ----------
+// Booking button for restaurants. {name}, {lat} and {lng} are filled in for each place.
+// When you join OpenTable's affiliate programme, add your reference to the end of this link.
+export const BOOKING_URL = 'https://www.opentable.co.uk/s?term={name}&latitude={lat}&longitude={lng}';
+
+// ---------- Visitor numbers ----------
+// Your GoatCounter site code (the "walkableeats" part of walkableeats.goatcounter.com).
+// Leave empty to switch analytics off.
+export const GOATCOUNTER_CODE = '';
+
+// ---------- Walking and map ----------
+export const WALK_SPEED = 1.39;   // metres per second, roughly 5 km/h (only for rough estimates)
 export const DETOUR = 1.3;        // streets are about 30% longer than a straight line
-
-// Cost control
-export const MAX_PLACE_SEARCHES = 12;   // most Places searches one "Find food" click may use
-
-// Where the map starts before you pick a point
 export const DEFAULT_CENTER = { lat: 51.5074, lng: -0.1278 };   // central London
+export const TIME_TICKS = [5, 10, 15, 20, 25, 30];              // tappable marks under the slider
 
-// Place fields fetched for every result. These set the price tier of each search:
-// rating, price level and opening hours put it in the Enterprise tier.
-export const PLACE_FIELDS = ['id', 'displayName', 'location', 'primaryType', 'types', 'primaryTypeDisplayName', 'rating', 'userRatingCount',
-  'priceLevel', 'regularOpeningHours', 'utcOffsetMinutes', 'businessStatus', 'googleMapsURI', 'websiteURI'];
-
-// Extra fields fetched only when you click a place
-export const DETAIL_FIELDS = ['formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'regularOpeningHours'];
-
-// The type tiles: label, icon name (see icons.js) and the Google place types each one searches
+// ---------- What can be searched ----------
+// The type tiles. Each lists the OpenStreetMap tags it searches: [tag, values separated by |]
 export const TYPES = [
-  { label: 'All', icon: 'grid', types: 'restaurant,cafe,coffee_shop,fast_food_restaurant,meal_takeaway,bar,pub,bakery' },
-  { label: 'Dine', icon: 'utensils', types: 'restaurant' },
-  { label: 'Café', icon: 'cup', types: 'cafe,coffee_shop,bakery' },
-  { label: 'Quick', icon: 'burger', types: 'fast_food_restaurant,meal_takeaway' },
-  { label: 'Drinks', icon: 'beer', types: 'bar,pub' }
+  { label: 'All', icon: 'grid', osm: [['amenity', 'restaurant|cafe|fast_food|pub|bar|food_court|ice_cream'], ['shop', 'bakery|coffee']] },
+  { label: 'Dine', icon: 'utensils', osm: [['amenity', 'restaurant|food_court']] },
+  { label: 'Café', icon: 'cup', osm: [['amenity', 'cafe|ice_cream'], ['shop', 'bakery|coffee']] },
+  { label: 'Quick', icon: 'burger', osm: [['amenity', 'fast_food']] },
+  { label: 'Drinks', icon: 'beer', osm: [['amenity', 'pub|bar']] }
 ];
 
-// Cuisine chips: matched against each place's name and type (e.g. "Japanese Restaurant")
+// Cuisine chips: matched against each place's OpenStreetMap cuisine tag and its name
 export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Thai', 'Turkish', 'Mexican', 'Pizza', 'Burger', 'Vegan'];
 
-// The tappable marks under the walking time slider
-export const TIME_TICKS = [5, 10, 15, 20, 25, 30];
-
-// Which icon each kind of place gets on the map and in the list.
-// Checked in order against the place's Google types; the first match wins.
-export const CATEGORIES = [
-  { icon: 'cup', types: ['cafe', 'coffee_shop', 'bakery', 'tea_house', 'cafeteria', 'dessert_shop', 'ice_cream_shop'] },
-  { icon: 'beer', types: ['bar', 'pub', 'wine_bar', 'night_club', 'cocktail_bar'] },
-  { icon: 'burger', types: ['fast_food_restaurant', 'meal_takeaway', 'hamburger_restaurant', 'sandwich_shop', 'food_court'] },
-  { icon: 'pizza', types: ['pizza_restaurant'] }
-];
-export const DEFAULT_CATEGORY_ICON = 'utensils';   // restaurants and anything else
+// Fields fetched from Google only when a place is tapped (one lookup per tap, remembered after)
+export const DETAIL_FIELDS = ['id', 'location', 'rating', 'userRatingCount', 'priceLevel', 'regularOpeningHours',
+  'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos'];
 
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };

@@ -3,10 +3,11 @@
 // ============================================================
 import { state } from './state.js';
 import { $, setStatus, metres, inside } from './utils.js';
+import { initAnalytics, track } from './analytics.js';
 import { BUILT_IN_KEY, MAP_ID, WALK_SPEED, DEFAULT_CENTER, TYPES, CUISINES, TIME_TICKS } from './config.js';
 import { loadGoogle } from './google.js';
 import { walkArea, walkTimesTo, walkingRoute } from './walking.js';
-import { findPlaces, toItem, geocode, getDetails } from './places.js';
+import { findPlaces, geocode, getDetails } from './places.js';
 import { drawStart, clearResults, drawArea, drawPlaces, highlight, hoverPlace, drawRoute, clearRoute, moveToMap } from './mapView.js';
 import { renderList, renderDetail, showDetailView } from './list.js';
 import { icon, fillIcons } from './icons.js';
@@ -14,7 +15,7 @@ import { initSheet } from './sheet.js';
 import { initTheme, currentTheme } from './theme.js';
 
 // What the controls are currently set to
-const choice = { mins: 10, type: 0, cuisine: 'Any', openNow: false, minRating: 0 };
+const choice = { mins: 10, type: 0, cuisine: 'Any', openNow: false };
 let results = [];        // the places currently shown
 let selectId = 0;        // counts taps, so a slow answer for an old tap is ignored
 
@@ -60,20 +61,15 @@ radioGroup($('cuisineChips'), CUISINES,
   (c, i) => `<button type="button" class="chip" role="radio" data-i="${i}" aria-checked="${i === 0}">${c}</button>`,
   i => { choice.cuisine = CUISINES[i]; });
 
-// Filters: "Open now" switches on and off; the two rating chips act as one choice (tap again to clear)
-$('extraChips').innerHTML = `
-  <button type="button" class="chip" id="openChip" aria-pressed="false">${icon('clock', 16)} Open now</button>
-  <button type="button" class="chip rate" data-r="4" aria-pressed="false">${icon('star', 16)} 4.0+</button>
-  <button type="button" class="chip rate" data-r="4.5" aria-pressed="false">${icon('star', 16)} 4.5+</button>`;
+// Filter: "Open now" switches on and off. (Rating filters need Google data for every place,
+// which is what made searches expensive, so they are left out of the free search.)
+$('extraChips').innerHTML = `<button type="button" class="chip" id="openChip" aria-pressed="false">${icon('clock', 16)} Open now</button>`;
 $('openChip').addEventListener('click', e => {
   choice.openNow = !choice.openNow;
   e.currentTarget.setAttribute('aria-pressed', choice.openNow);
 });
-document.querySelectorAll('.chip.rate').forEach(b => b.addEventListener('click', () => {
-  const r = +b.dataset.r;
-  choice.minRating = choice.minRating === r ? 0 : r;
-  document.querySelectorAll('.chip.rate').forEach(x => x.setAttribute('aria-pressed', +x.dataset.r === choice.minRating));
-}));
+
+initAnalytics();
 
 // ---------- Step 2: load Google Maps with the key from config.js ----------
 state.key = BUILT_IN_KEY;
@@ -149,43 +145,44 @@ $('find').addEventListener('click', async () => {
   const o = state.origin, mins = choice.mins;
   $('find').disabled = true;
   try {
-    // 1. Work out the walkable area
+    // 1. Work out the walkable area (free: Valhalla)
     setStatus('Working out where you can walk…');
     const area = await walkArea(o, mins);
 
-    // 2. Find places across that area (reach = furthest point of the shape from the start)
-    const reach = Math.max(...area.polys.flat(2).map(pt => metres(o, pt)));
-    const places = await findPlaces(o, reach, TYPES[choice.type].types);
+    // 2. Find every place to eat in a box around that area (free: OpenStreetMap)
+    setStatus('Finding places to eat…');
+    const pts = area.polys.flat(2);
+    const box = {
+      s: Math.min(...pts.map(p => p.lat)), n: Math.max(...pts.map(p => p.lat)),
+      w: Math.min(...pts.map(p => p.lng)), e: Math.max(...pts.map(p => p.lng))
+    };
+    // Copies, so the walking times we add below never change the remembered search
+    let list = (await findPlaces(box, TYPES[choice.type].osm)).map(p => ({ ...p }));
 
-    // 3. Simple records with opening hours checked
-    setStatus('Checking opening hours…');
-    let list = await Promise.all(places.map(toItem));
-
-    // 4. Cheap filters first, so we only pay for walking times to places that might qualify
-    list = list.filter(p => metres(o, p) <= mins * 60 * WALK_SPEED);
+    // 3. Keep places inside the walkable shape, then apply the filters
+    list = list.filter(p => inside(p, area.polys));
     if (choice.cuisine !== 'Any') {
       const c = choice.cuisine.toLowerCase();
-      list = list.filter(p => (p.name + ' ' + p.kind).toLowerCase().includes(c));
+      list = list.filter(p => (p.name + ' ' + p.cuisine + ' ' + p.kind).toLowerCase().includes(c) || (c === 'vegan' && p.vegan));
     }
-    if (choice.minRating) list = list.filter(p => (p.rating || 0) >= choice.minRating);
     if (choice.openNow) list = list.filter(p => p.open === true);
 
-    // 5. The real test: can you walk there in time?
-    let timesSource;
+    // 4. Walking time to each place (free: Valhalla). The shape is an outline, so a few places
+    //    just inside it can be a little over the limit; those are dropped here.
+    let timesSource = 'walking routes';
     try {
       setStatus(`Timing the walk to ${list.length} places…`);
-      const t = await walkTimesTo(o, list.map(p => ({ lat: p.lat, lng: p.lng })));
+      const t = await walkTimesTo(o, list);
       list.forEach((p, i) => { p.mins = t[i]; });
-      list = list.filter(p => p.mins <= mins);
-      timesSource = 'Google walking routes';
+      list = list.filter(p => p.mins <= mins + 0.5);
     } catch (err) {
-      console.warn('Walking times failed, using the area shape instead:', err);
-      list = list.filter(p => inside(p, area.polys));
+      console.warn('Walking times failed, using estimates instead:', err);
       list.forEach(p => { p.mins = metres(o, p) * 1.3 / WALK_SPEED / 60; });
       timesSource = 'estimated';
     }
     list.sort((a, b) => a.mins - b.mins);
     results = list;
+    track('search');
 
     // 6. Show everything
     clearResults();
@@ -197,7 +194,7 @@ $('find').addEventListener('click', async () => {
     setStatus(results.length
       ? `${results.length} ${results.length === 1 ? 'place' : 'places'} within a ${mins} minute walk`
       : `Nothing matched within ${mins} minutes. Try a longer walk or fewer filters.`);
-    $('usage').textContent = `Area: ${area.source} · Times: ${timesSource} · This session: ${state.placeSearches} place searches, ${state.routeLookups} walking time lookups`;
+    $('usage').textContent = `Data: OpenStreetMap · Area: ${area.source} · Times: ${timesSource} · Paid Google lookups this session: ${state.placeSearches + state.routeLookups}`;
     $('status').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(err.message, true);
@@ -216,6 +213,7 @@ function hover(i) {
 
 async function select(i) {
   const p = results[i], id = ++selectId;
+  track('place');
   highlight(i);
   clearRoute();
   renderDetail(p, 'loading', null, back);
@@ -228,6 +226,11 @@ async function select(i) {
     walkingRoute(state.origin, { lat: p.lat, lng: p.lng }).catch(e => { console.warn('Route failed:', e); return null; })
   ]);
   if (id !== selectId) return;                      // a newer tap has happened: ignore this one
+  // Keep Google's rating, price and hours on the place, so its row shows stars from now on
+  if (d) Object.assign(p, {
+    rating: d.rating, count: d.count, price: d.price,
+    open: d.open !== undefined ? d.open : p.open, web: p.web || d.web
+  });
   if (r) drawRoute(r);
   renderDetail(p, d, r, back);
 }
@@ -236,6 +239,7 @@ function back() {
   selectId++;
   highlight(-1);
   clearRoute();
+  renderList(results, select, hover);               // redraw, so rows of tapped places show their stars
   showDetailView(false);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('detailView').hidden) back(); });

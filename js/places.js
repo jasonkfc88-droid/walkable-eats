@@ -1,96 +1,118 @@
 // ============================================================
-// places.js: finding places to eat and fetching their details
+// places.js: finding places to eat (free, OpenStreetMap) and their
+// details when tapped (Google, paid per tap)
 // ============================================================
 import { state } from './state.js';
-import { offset, metres, setStatus } from './utils.js';
-import { MAX_PLACE_SEARCHES, PLACE_FIELDS, DETAIL_FIELDS, CATEGORIES, DEFAULT_CATEGORY_ICON } from './config.js';
+import { metres } from './utils.js';
+import { OVERPASS_MIRRORS, DETAIL_FIELDS } from './config.js';
+import { isOpenNow } from './hours.js';
 
-// Picks the icon for a place: its main type first, then any of its other types
-function categoryIcon(p) {
-  const all = [p.primaryType, ...(p.types || [])].filter(Boolean);
-  for (const t of all) {
-    const c = CATEGORIES.find(c => c.types.includes(t));
-    if (c) return c.icon;
+const searchCache = new Map();    // remembers searches, so repeating one costs nothing
+const detailCache = new Map();    // remembers tapped places for the same reason
+
+// ---------- Step 1: search OpenStreetMap ----------
+// Overpass is a free search service for OpenStreetMap. We ask for every named place with the
+// chosen tags inside a box around the walkable area. "out center" gives buildings a centre point.
+export async function findPlaces(box, osmTags) {
+  const filters = osmTags.map(([tag, values]) =>
+    `nwr["${tag}"~"^(${values})$"]["name"](${box.s},${box.w},${box.n},${box.e});`).join('');
+  const query = `[out:json][timeout:25];(${filters});out center tags;`;
+  if (searchCache.has(query)) return searchCache.get(query);
+
+  let data = null, lastErr = '';
+  for (const url of OVERPASS_MIRRORS) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);         // give up on a slow server after 20 s
+      const r = await fetch(url, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query)
+      });
+      clearTimeout(timer);
+      if (!r.ok) { lastErr = r.status; continue; }                   // busy: try the next copy
+      data = await r.json();
+      break;
+    } catch (e) { lastErr = e.name === 'AbortError' ? 'timeout' : e.message; }
   }
-  return DEFAULT_CATEGORY_ICON;
+  if (!data) throw new Error(`The restaurant data servers are busy (${lastErr}). Try again in a minute.`);
+
+  const items = data.elements.map(toItem).filter(Boolean);
+  searchCache.set(query, items);
+  return items;
 }
 
-const searchCache = new Map();    // remembers search results so repeat searches cost nothing
-const detailCache = new Map();    // remembers clicked place details for the same reason
+// ---------- Step 2: turn OpenStreetMap data into our simple records ----------
+const LABELS = {
+  restaurant: 'Restaurant', cafe: 'Café', fast_food: 'Fast food', pub: 'Pub', bar: 'Bar',
+  food_court: 'Food court', ice_cream: 'Ice cream', bakery: 'Bakery', coffee: 'Coffee shop'
+};
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
-// Each Google search returns at most 20 places, nearest first. To cover the whole area we tile it
-// with smaller overlapping circles and run one search per circle, up to MAX_PLACE_SEARCHES.
-function searchCircles(o, reach) {
-  let r = Math.max(200, reach / 2.5);
-  for (;;) {
-    const step = r * 1.4, pts = [];               // 1.4 × radius spacing leaves no gaps between circles
-    const n = Math.ceil(reach / step);
-    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
-      const p = offset(o, i * step, j * step);
-      if (metres(o, p) <= reach + r * 0.3) pts.push(p);
-    }
-    if (pts.length <= MAX_PLACE_SEARCHES) return { pts, r };
-    r *= 1.25;                                    // too many searches: use fewer, bigger circles
-  }
-}
+function toItem(el) {
+  const t = el.tags || {};
+  const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+  if (lat == null || !t.name) return null;
 
-// All places of the chosen types within `reach` metres of the start, with duplicates merged
-export async function findPlaces(o, reach, types) {
-  const { Place } = state.google;
-  const { pts, r } = searchCircles(o, reach);
-  const found = new Map();                         // keyed by place id, so duplicates merge
-  for (const [n, c] of pts.entries()) {
-    setStatus(`Searching for places (${n + 1} of ${pts.length})…`);
-    const cacheKey = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${Math.round(r)},${types}`;
-    let places = searchCache.get(cacheKey);
-    if (!places) {
-      ({ places } = await Place.searchNearby({
-        fields: PLACE_FIELDS,
-        locationRestriction: { center: c, radius: r },
-        includedTypes: types.split(','),
-        maxResultCount: 20,
-        rankPreference: google.maps.places.SearchNearbyRankPreference.DISTANCE
-      }));
-      searchCache.set(cacheKey, places);
-      state.placeSearches++;
-    }
-    places.forEach(p => found.set(p.id, p));
-  }
-  return [...found.values()].filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY');
-}
+  const type = t.amenity || t.shop;                                   // e.g. "restaurant", "bakery"
+  const cuisines = (t.cuisine || '').split(';').map(c => c.trim().replace(/_/g, ' ')).filter(Boolean);
+  // "Italian restaurant" reads better than "Restaurant" when we know the cuisine
+  const kind = type === 'restaurant' && cuisines[0] ? `${cap(cuisines[0])} restaurant` : (LABELS[type] || 'Place to eat');
 
-// Turns Google's Place object into the simple record the rest of the app uses
-export async function toItem(p) {
-  let open;
-  try { open = await p.isOpen(); } catch (e) { open = undefined; }   // undefined means unknown
   return {
-    ref: p,                         // keep Google's object so we can fetch more details on click
-    id: p.id,
-    name: p.displayName,
-    lat: p.location.lat(), lng: p.location.lng(),
-    kind: p.primaryTypeDisplayName || 'Place to eat',
-    icon: categoryIcon(p),        // which icon to show on the map and in the list
-    rating: p.rating, count: p.userRatingCount, price: p.priceLevel,
-    open,
-    web: p.websiteURI || '',
-    mins: null                      // filled in later with the real walking time
+    id: `${el.type}/${el.id}`,                                        // OpenStreetMap's own id
+    name: t.name,
+    lat, lng, kind,
+    type,
+    cuisine: cuisines.join(', '),
+    icon: pickIcon(type, cuisines),
+    open: isOpenNow(t.opening_hours),                                 // true, false or undefined (unknown)
+    web: t.website || t['contact:website'] || t['brand:website'] || '',
+    vegan: t['diet:vegan'] === 'yes' || t['diet:vegan'] === 'only',
+    mins: null                                                        // walking time, filled in later
   };
 }
 
-// Extra details for one place, fetched only when it is clicked (charged per click, so cached)
+function pickIcon(type, cuisines) {
+  if (cuisines.includes('pizza')) return 'pizza';
+  if (['cafe', 'ice_cream', 'bakery', 'coffee'].includes(type)) return 'cup';
+  if (['pub', 'bar'].includes(type)) return 'beer';
+  if (type === 'fast_food' || cuisines.includes('burger')) return 'burger';
+  return 'utensils';
+}
+
+// ---------- Step 3: Google details, only when a place is tapped ----------
+// OpenStreetMap has no ratings or photos, so on tap we ask Google once for the same place
+// (by name, near the same spot) and remember the answer.
 export async function getDetails(item) {
   if (detailCache.has(item.id)) return detailCache.get(item.id);
   try {
-    const p = item.ref;
-    await p.fetchFields({ fields: DETAIL_FIELDS });
-    const today = (new Date().getDay() + 6) % 7;     // Google lists hours Monday first; JavaScript counts from Sunday
+    const { places } = await state.google.Place.searchByText({
+      textQuery: item.name,
+      fields: DETAIL_FIELDS,
+      locationBias: { center: { lat: item.lat, lng: item.lng }, radius: 100 },
+      maxResultCount: 3
+    });
+    state.placeSearches++;
+    // Only trust a match that is really the same place: the nearest result within 120 m
+    const p = places
+      .map(pl => ({ pl, d: metres(item, { lat: pl.location.lat(), lng: pl.location.lng() }) }))
+      .filter(x => x.d < 120)
+      .sort((a, b) => a.d - b.d)[0]?.pl;
+    if (!p) { detailCache.set(item.id, null); return null; }
+
+    let open;
+    try { open = await p.isOpen(); } catch (e) { open = undefined; }
+    const today = (new Date().getDay() + 6) % 7;                     // Google lists hours Monday first
     const ph = p.photos && p.photos[0];
     const by = ph && ph.authorAttributions && ph.authorAttributions[0];
     const d = {
+      rating: p.rating, count: p.userRatingCount, price: p.priceLevel, open,
+      web: p.websiteURI || '',
       address: p.formattedAddress || '',
       phone: p.nationalPhoneNumber || '',
       summary: p.editorialSummary || '',
-      hours: (p.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),  // drop "Monday: "
+      hours: (p.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),
       photo: ph ? ph.getURI({ maxWidth: 480, maxHeight: 260 }) : '',
       photoBy: by ? by.displayName : '',
       photoByUri: by ? by.uri : ''
@@ -100,7 +122,8 @@ export async function getDetails(item) {
   } catch (e) { console.warn('Details failed:', e); return null; }
 }
 
-// Turns typed text into a start point: free postcodes.io for UK postcodes, Google for anything else
+// ---------- Start point search ----------
+// UK postcodes: free postcodes.io. Anything else: Google (one cheap lookup per search).
 const POSTCODE = /^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
 export async function geocode(q) {
   if (POSTCODE.test(q)) {
