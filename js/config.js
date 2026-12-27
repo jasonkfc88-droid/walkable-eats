@@ -8,8 +8,8 @@
 export const BUILT_IN_KEY = 'AIzaSyArcw5EZDSd-O1CR51gpYw9xNjDRNicNXc';
 
 // Your Map ID from Google Cloud Console (it carries your map style, e.g. no shop and park icons).
-// 'DEMO_MAP_ID' is Google's test ID with the normal look: replace it with your own Map ID.
-export const MAP_ID = 'DEMO_MAP_ID';
+// Linked to the "walkable eats" map style. 'DEMO_MAP_ID' is Google's test ID with the normal look.
+export const MAP_ID = 'aa5e7933c8409cfd96627757';
 
 // Walking assumptions (only used for rough estimates; real times come from Google)
 export const WALK_SPEED = 1.39;   // metres per second, roughly 5 km/h
