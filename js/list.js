@@ -27,8 +27,9 @@ function logo(p) {
   return `<span class="logo">${icon(p.icon || 'utensils', 22)}${img}</span>`;
 }
 
-// The results list; onPick(index) runs when a row is tapped
-export function renderList(list, onPick) {
+// The results list; onPick(index) runs when a row is tapped, onHover(index) when the mouse
+// moves over a row (-1 when it leaves the list)
+export function renderList(list, onPick, onHover) {
   $('list').innerHTML = list.map((p, i) => {
     const meta = [esc(p.kind), PRICE[p.price] || '', openLabel(p)].filter(Boolean).join('<span>·</span>');
     return `<li data-i="${i}">
@@ -41,6 +42,11 @@ export function renderList(list, onPick) {
       <span class="walk">${Math.max(1, Math.round(p.mins))}<small>min</small></span>
     </li>`;
   }).join('');
+  $('list').onmouseover = e => {
+    const li = e.target.closest('li');
+    onHover(li ? +li.dataset.i : -1);
+  };
+  $('list').onmouseleave = () => onHover(-1);
   $('list').onclick = e => {
     const li = e.target.closest('li');
     if (li) onPick(+li.dataset.i);

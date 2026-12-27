@@ -7,7 +7,7 @@ import { BUILT_IN_KEY, MAP_ID, WALK_SPEED, DEFAULT_CENTER, TYPES, CUISINES, TIME
 import { loadGoogle } from './google.js';
 import { walkArea, walkTimesTo, walkingRoute } from './walking.js';
 import { findPlaces, toItem, geocode, getDetails } from './places.js';
-import { drawStart, clearResults, drawArea, drawPlaces, highlight, drawRoute, clearRoute, moveToMap } from './mapView.js';
+import { drawStart, clearResults, drawArea, drawPlaces, highlight, hoverPlace, drawRoute, clearRoute, moveToMap } from './mapView.js';
 import { renderList, renderDetail, showDetailView } from './list.js';
 import { icon, fillIcons } from './icons.js';
 import { initSheet } from './sheet.js';
@@ -190,8 +190,8 @@ $('find').addEventListener('click', async () => {
     // 6. Show everything
     clearResults();
     drawArea(area);
-    drawPlaces(results, select);
-    renderList(results, select);
+    drawPlaces(results, select, hover);
+    renderList(results, select, hover);
     showDetailView(false);
 
     setStatus(results.length
@@ -206,7 +206,14 @@ $('find').addEventListener('click', async () => {
   }
 });
 
-// ---------- Step 5: tapping a place ----------
+// ---------- Step 5: hovering and tapping a place ----------
+// Hovering a result (or its pin) lifts the pin into a location marker and shows its name.
+// The matching row is tinted too, so you can see which pin belongs to which result.
+function hover(i) {
+  hoverPlace(i);
+  document.querySelectorAll('#list li').forEach(li => li.classList.toggle('hovered', +li.dataset.i === i));
+}
+
 async function select(i) {
   const p = results[i], id = ++selectId;
   highlight(i);

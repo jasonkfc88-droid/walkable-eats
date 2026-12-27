@@ -223,14 +223,39 @@ input[type=range]::-moz-range-thumb {
 .loading { color: var(--muted); font-size: 13px; }
 
 /* ---------- Map markers ---------- */
+.marker { position: relative; width: 28px; height: 28px; }
 .dot {
   width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
   background: var(--accent); color: #fff; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35);
-  transition: transform .15s;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1.2), border-radius .2s, background .2s;
 }
-.dot .i { width: 15px; height: 15px; stroke-width: 2.2; }
-.dot.selected { transform: scale(1.35); background: #0b0d12; }
-:root[data-theme="dark"] .dot.selected { background: #fff; color: #0b0d12; border-color: var(--accent); }
+.dot .i { width: 15px; height: 15px; stroke-width: 2.2; transition: transform .2s; }
+
+/* Lifted (hover) or selected (tapped): the round pin becomes a teardrop location marker.
+   Rounding three corners and rotating the square 45 degrees points the fourth corner down;
+   moving it up 11px puts that point exactly on the place. The icon is turned back upright. */
+.marker.lift .dot, .marker.selected .dot {
+  border-radius: 50% 50% 50% 0;
+  transform: translateY(-11px) rotate(-45deg) scale(1.25);
+  box-shadow: -2px 4px 10px rgba(0,0,0,.35);
+}
+.marker.lift .dot .i, .marker.selected .dot .i { transform: rotate(45deg); }
+.marker.selected .dot { background: #0b0d12; }
+:root[data-theme="dark"] .marker.selected .dot { background: #fff; color: #0b0d12; border-color: var(--accent); }
+
+/* The place's name, floating above a lifted marker */
+.tag {
+  position: absolute; left: 50%; bottom: calc(100% + 20px); transform: translate(-50%, 4px);
+  max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 5px 10px; border-radius: 10px; background: var(--ink); color: var(--surface);
+  font: 600 12px/1.2 Inter, system-ui, sans-serif; box-shadow: 0 4px 12px rgba(0,0,0,.25);
+  opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s;
+}
+.marker.lift .tag, .marker.selected .tag { opacity: 1; transform: translate(-50%, 0); }
+
+/* The result row matching the hovered pin */
+.results li.hovered { background: var(--accent-soft); border-radius: 12px; }
+.results li { transition: background .15s; }
 .start { position: relative; width: 20px; height: 20px; border-radius: 50%; background: #0b0d12; border: 3px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
 :root[data-theme="dark"] .start { background: #fff; border-color: #0b0d12; }
 .start::after {

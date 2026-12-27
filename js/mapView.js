@@ -48,23 +48,57 @@ export function drawArea(area) {
   state.map.fitBounds(bounds, fitPadding());
 }
 
-// One blue dot per place. onPick(index) runs when a dot is tapped.
-export function drawPlaces(list, onPick) {
+// Each place's marker: a round pin with its category icon, plus a name tag that only shows
+// when the pin is lifted. Lifting (on hover) or selecting (on tap) turns the round pin into a
+// teardrop location marker, all done in styles.css by adding a class.
+function placeMarker(p) {
+  const wrap = document.createElement('div');
+  wrap.className = 'marker';
+  const tag = document.createElement('span');
+  tag.className = 'tag';
+  tag.textContent = p.name;                         // textContent keeps the name as plain text
+  wrap.append(tag, dot('dot', p.icon));
+  return wrap;
+}
+
+let hovered = -1;     // the pin currently lifted by hovering
+let selected = -1;    // the pin of the place that is open in the sheet
+
+// One pin per place. onPick(index) runs when a pin is tapped; onHover(index) when the mouse
+// moves over or off one (-1 means off), so the list can react too.
+export function drawPlaces(list, onPick, onHover) {
+  hovered = selected = -1;
   placeMarkers = list.map((p, i) => {
     const m = new state.google.AdvancedMarkerElement({
-      map: state.map, position: { lat: p.lat, lng: p.lng }, content: dot('dot', p.icon), title: p.name, gmpClickable: true
+      map: state.map, position: { lat: p.lat, lng: p.lng }, content: placeMarker(p), title: p.name, gmpClickable: true
     });
     m.addListener('click', () => onPick(i));
+    m.content.addEventListener('mouseenter', () => onHover(i));
+    m.content.addEventListener('mouseleave', () => onHover(-1));
     return m;
   });
 }
 
-// Makes one dot bigger and darker; -1 clears the highlight
+// A lifted or selected pin is drawn above all the others
+function restack() {
+  placeMarkers.forEach((m, j) => { m.zIndex = j === hovered ? 1001 : j === selected ? 1000 : null; });
+}
+
+// Lifts one pin into a location marker with its name; -1 drops it again
+export function hoverPlace(i) {
+  if (i === hovered) return;
+  if (placeMarkers[hovered]) placeMarkers[hovered].content.classList.remove('lift');
+  hovered = i;
+  if (placeMarkers[i]) placeMarkers[i].content.classList.add('lift');
+  restack();
+}
+
+// Marks the place that is open in the sheet (stays a location marker); -1 clears it
 export function highlight(i) {
-  placeMarkers.forEach((m, j) => {
-    m.content.classList.toggle('selected', j === i);
-    m.zIndex = j === i ? 999 : null;
-  });
+  if (placeMarkers[selected]) placeMarkers[selected].content.classList.remove('selected');
+  selected = i;
+  if (placeMarkers[i]) placeMarkers[i].content.classList.add('selected');
+  restack();
 }
 
 // The walking route: a dark outline under a blue line, so it stands out in light and dark mode
