@@ -177,6 +177,7 @@ $('recenter').addEventListener('click', () => {
 //                  updates the results live without searching again.
 // Changing the walking time or the type of place needs new data, so those run the search again.
 let base = null;          // { area, list, timesSource, mins } from the last search
+let searchRun = 0;        // counts searches, so an older one that finishes late is ignored
 
 $('find').addEventListener('click', () => runSearch());
 
@@ -185,11 +186,14 @@ async function runSearch() {
   if (!state.origin) return setStatus('Set a start point first: search, use your location or tap the map.', true);
 
   const o = state.origin, mins = choice.mins;
+  const run = ++searchRun;
+  const stale = () => run !== searchRun;            // true once a newer search has started
   $('find').disabled = true;
   try {
     // 1. Work out the walkable area (free: Valhalla)
     setStatus('Working out where you can walk…');
     const area = await walkArea(o, mins);
+    if (stale()) return;
 
     // 2. Find every place in a box around that area (free: OpenStreetMap)
     setStatus('Finding places to eat…');
@@ -200,6 +204,7 @@ async function runSearch() {
     };
     // Copies, so the walking times we add below never change the remembered search
     let list = (await findPlaces(box, TYPES[choice.type].osm)).map(p => ({ ...p }));
+    if (stale()) return;
 
     // 3. Keep places inside the walkable shape
     list = list.filter(p => inside(p, area.polys));
@@ -209,7 +214,9 @@ async function runSearch() {
     let timesSource = 'walking routes';
     try {
       setStatus(`Timing the walk to ${list.length} places…`);
-      const t = await walkTimesTo(o, list);
+      const t = await walkTimesTo(o, list, f => {
+        if (!stale()) setStatus(`Timing the walk to ${list.length} places… ${Math.round(f * 100)}%`);
+      });
       list.forEach((p, i) => { p.mins = t[i]; });
       list = list.filter(p => p.mins <= mins + 0.5);
     } catch (err) {
@@ -217,6 +224,7 @@ async function runSearch() {
       list.forEach(p => { p.mins = metres(o, p) * 1.3 / WALK_SPEED / 60; });
       timesSource = 'estimated';
     }
+    if (stale()) return;
     list.sort((a, b) => a.mins - b.mins);
     base = { area, list, timesSource, mins };
     track('search');
@@ -235,9 +243,9 @@ async function runSearch() {
     applyFilters(true);
     $('status').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
-    setStatus(err.message, true);
+    if (!stale()) setStatus(err.message, true);
   } finally {
-    $('find').disabled = false;
+    if (!stale()) $('find').disabled = false;
   }
 }
 

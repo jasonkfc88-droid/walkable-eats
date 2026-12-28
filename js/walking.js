@@ -15,19 +15,31 @@ async function valhalla(path, body) {
 
 // Walking minutes from the start to each point (Infinity where no walking route exists).
 // The free server takes 99 places per request, so bigger lists go in batches, one after another.
-export async function walkTimesTo(origin, dests) {
-  const out = [];
-  for (let i = 0; i < dests.length; i += VALHALLA_MAX_TARGETS) {
-    const chunk = dests.slice(i, i + VALHALLA_MAX_TARGETS);
-    const data = await valhalla('sources_to_targets', {
-      sources: [{ lat: origin.lat, lon: origin.lng }],
-      targets: chunk.map(p => ({ lat: p.lat, lon: p.lng })),
-      costing: 'pedestrian'
-    });
-    state.freeLookups += chunk.length;
-    data.sources_to_targets[0].forEach(c => out.push(c.time != null ? c.time / 60 : Infinity));
+export async function walkTimesTo(origin, dests, onProgress) {
+  // Split into batches of up to 99 places (the server's limit), then ask for up to 3 batches at
+  // once. Busy central areas can have 2,000+ places, so one at a time was slow; 3 at once is
+  // about 3 times faster while staying polite to the free server.
+  const chunks = [];
+  for (let i = 0; i < dests.length; i += VALHALLA_MAX_TARGETS) chunks.push(dests.slice(i, i + VALHALLA_MAX_TARGETS));
+  const results = new Array(chunks.length);
+  let next = 0, finished = 0;
+  async function worker() {
+    while (next < chunks.length) {
+      const k = next++;                                        // take the next batch nobody has started
+      const chunk = chunks[k];
+      const data = await valhalla('sources_to_targets', {
+        sources: [{ lat: origin.lat, lon: origin.lng }],
+        targets: chunk.map(p => ({ lat: p.lat, lon: p.lng })),
+        costing: 'pedestrian'
+      });
+      state.freeLookups += chunk.length;
+      results[k] = data.sources_to_targets[0].map(c => c.time != null ? c.time / 60 : Infinity);
+      finished++;
+      if (onProgress) onProgress(finished / chunks.length);
+    }
   }
-  return out;
+  await Promise.all([worker(), worker(), worker()]);
+  return results.flat();                                       // back in the original order
 }
 
 // The shape you can reach within `mins` minutes on foot (one free request).
