@@ -173,6 +173,24 @@ input[type=range]::-moz-range-thumb {
 .status { margin: 14px 2px 6px; font-size: 13px; color: var(--muted); }
 .status.err { color: var(--bad); }
 .usage { margin: 10px 2px 0; font-size: 11px; color: var(--muted); }
+
+/* ---------- Recent searches ---------- */
+.recent { margin-top: 14px; }
+.recent-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.link-btn { font-size: 13px; font-weight: 600; color: var(--accent); padding: 6px 4px; }
+.recent-list { list-style: none; margin: 0; padding: 0; }
+.recent-list button {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 4px;
+  border-top: 1px solid var(--line); text-align: left; color: var(--ink);
+}
+.recent-list button:hover .recent-place { color: var(--accent); }
+.recent-icon {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  border-radius: 10px; background: var(--surface-2); color: var(--muted);
+}
+.recent-text { min-width: 0; display: grid; gap: 2px; }
+.recent-place { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-meta { font-size: 12px; color: var(--muted); }
 .results { list-style: none; margin: 0; padding: 0; }
 .results li {
   display: flex; align-items: center; gap: 12px; padding: 12px 4px;

@@ -13,6 +13,7 @@ import { renderList, renderDetail, showDetailView } from './list.js';
 import { icon, fillIcons } from './icons.js';
 import { initSheet } from './sheet.js';
 import { initTheme, currentTheme } from './theme.js';
+import { addToHistory, clearHistory, renderHistory } from './history.js';
 
 // What the controls are currently set to
 const choice = { mins: 10, type: 0, cuisine: 'Any', openNow: false };
@@ -51,6 +52,11 @@ function radioGroup(el, items, render, onPick) {
     el.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b));
     onPick(+b.dataset.i);
   });
+}
+
+// Switches a group's highlighted button from code (used when a recent search is run again)
+function pickRadio(el, i) {
+  el.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', +x.dataset.i === i));
 }
 
 radioGroup($('typeChips'), TYPES,
@@ -98,14 +104,16 @@ function buildMap() {
     clickableIcons: false,
     gestureHandling: 'greedy'                       // one finger moves the map on phones
   });
-  state.map.addListener('click', e => setOrigin(e.latLng.lat(), e.latLng.lng(), 'Start (picked on map)'));
+  state.map.addListener('click', e => setOrigin(e.latLng.lat(), e.latLng.lng(), 'Point picked on map'));
   moveToMap();
 }
 
 // ---------- Step 3: choose a start point ----------
-function setOrigin(lat, lng, label) {
+function setOrigin(lat, lng, label, here = false) {
   if (!state.map) return;
   state.origin = { lat, lng };
+  state.originLabel = label;      // remembered for the search history
+  state.originHere = here;        // true when it came from the phone's location
   drawStart(state.origin, label);
   setStatus('Start point set. Choose your filters and tap Find food.');
 }
@@ -123,15 +131,21 @@ $('searchForm').addEventListener('submit', async e => {
   } catch (err) { setStatus('Lookup failed: ' + err.message, true); }
 });
 
-$('here').addEventListener('click', () => {
+// Asks the phone or browser where you are. then() runs once the start point is set.
+function locate(then) {
   if (!navigator.geolocation) return setStatus('Your browser cannot share location.', true);
   setStatus('Finding you…');
   navigator.geolocation.getCurrentPosition(
-    p => { $('place').value = 'Your location'; setOrigin(p.coords.latitude, p.coords.longitude, 'You are here'); },
+    p => {
+      $('place').value = 'Your location';
+      setOrigin(p.coords.latitude, p.coords.longitude, 'Your location', true);
+      if (then) then();
+    },
     () => setStatus('Location was blocked. Search for a place or tap the map instead.', true),
     { enableHighAccuracy: true, timeout: 10000 }
   );
-});
+}
+$('here').addEventListener('click', () => locate());
 
 $('recenter').addEventListener('click', () => {
   if (state.map && state.origin) { state.map.panTo(state.origin); state.map.setZoom(15); }
@@ -183,6 +197,15 @@ $('find').addEventListener('click', async () => {
     list.sort((a, b) => a.mins - b.mins);
     results = list;
     track('search');
+
+    // 5. Remember this search on this device. A "Your location" search keeps no coordinates:
+    //    running it again asks for your location afresh, since you have probably moved.
+    addToHistory({
+      label: state.originLabel || 'Point picked on map', here: !!state.originHere,
+      lat: state.originHere ? null : o.lat, lng: state.originHere ? null : o.lng,
+      mins, type: choice.type, cuisine: choice.cuisine, openNow: choice.openNow
+    });
+    showHistory();
 
     // 6. Show everything
     clearResults();
@@ -243,3 +266,25 @@ function back() {
   showDetailView(false);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('detailView').hidden) back(); });
+
+// ---------- Step 6: recent searches ----------
+// Tapping one puts back its start point and filters, then runs the search again.
+function rerun(e) {
+  setMins(e.mins);
+  choice.type = e.type; pickRadio($('typeChips'), e.type);
+  const ci = Math.max(0, CUISINES.indexOf(e.cuisine));
+  choice.cuisine = CUISINES[ci]; pickRadio($('cuisineChips'), ci);
+  choice.openNow = !!e.openNow; $('openChip').setAttribute('aria-pressed', choice.openNow);
+  track('history');
+  if (e.here) return locate(() => $('find').click());
+  if (!state.map) return setStatus('The map has not loaded yet.', true);
+  $('place').value = e.label;
+  setOrigin(e.lat, e.lng, e.label);
+  state.map.panTo(state.origin);
+  $('find').click();
+}
+
+function showHistory() {
+  renderHistory($('recent'), i => TYPES[i]?.label || 'All', rerun, () => { clearHistory(); showHistory(); });
+}
+showHistory();
