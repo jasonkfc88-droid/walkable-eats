@@ -211,13 +211,27 @@ async function runSearch() {
 
     // 4. Walking time to each place (free: Valhalla). The shape is an outline, so a few places
     //    just inside it can be a little over the limit; those are dropped here.
+    // Busy central areas can hold 2,000+ places, and the free server times about 100 a second.
+    // So the 500 nearest (in a straight line) get exact walking times, and the rest get an
+    // estimate scaled from those: if streets make the near walks 1.3 times longer than a straight
+    // line, the far ones are assumed to be too. Every place is already inside the walking area.
     let timesSource = 'walking routes';
+    const EXACT = 500;
     try {
-      setStatus(`Timing the walk to ${list.length} places…`);
-      const t = await walkTimesTo(o, list, f => {
-        if (!stale()) setStatus(`Timing the walk to ${list.length} places… ${Math.round(f * 100)}%`);
+      list.forEach(p => { p.straight = metres(o, p); });
+      list.sort((a, b) => a.straight - b.straight);
+      const near = list.slice(0, EXACT), far = list.slice(EXACT);
+      setStatus(`Timing the walk to ${near.length} places…`);
+      const t = await walkTimesTo(o, near, f => {
+        if (!stale()) setStatus(`Timing the walk to ${near.length} places… ${Math.round(f * 100)}%`);
       });
-      list.forEach((p, i) => { p.mins = t[i]; });
+      near.forEach((p, i) => { p.mins = t[i]; });
+      if (far.length) {
+        const ratios = near.filter(p => isFinite(p.mins) && p.straight > 50).map(p => p.mins / p.straight).sort((a, b) => a - b);
+        const perMetre = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 1.3 / WALK_SPEED / 60;   // the middle value
+        far.forEach(p => { p.mins = Math.min(mins, p.straight * perMetre); p.estimated = true; });
+        timesSource = `walking routes (${near.length} exact, ${far.length} estimated)`;
+      }
       list = list.filter(p => p.mins <= mins + 0.5);
     } catch (err) {
       console.warn('Walking times failed, using estimates instead:', err);

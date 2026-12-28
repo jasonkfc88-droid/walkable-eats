@@ -37,27 +37,43 @@ function wireLogos(root) {
 
 // The results list; onPick(index) runs when a row is tapped, onHover(index) when the mouse
 // moves over a row (-1 when it leaves the list)
-export function renderList(list, onPick, onHover) {
-  $('list').innerHTML = list.map((p, i) => {
-    const meta = [esc(p.kind), PRICE[p.price] || '', openLabel(p.open)].filter(Boolean).join('<span>·</span>');
-    return `<li data-i="${i}">
+// Rows are drawn 150 at a time, with a "Show more" button, because drawing 2,000 rows at once
+// froze the page for several seconds in busy areas.
+const PAGE = 150;
+function row(p, i) {
+  const meta = [esc(p.kind), PRICE[p.price] || '', openLabel(p.open)].filter(Boolean).join('<span>·</span>');
+  return `<li data-i="${i}">
       ${logo(p)}
       <span class="row-main">
         <span class="name">${esc(p.name)}</span>
         ${ratingLabel(p)}
         <span class="meta">${meta}</span>
       </span>
-      <span class="walk">${Math.max(1, Math.round(p.mins))}<small>min</small></span>
+      <span class="walk">${p.estimated ? '~' : ''}${Math.max(1, Math.round(p.mins))}<small>min</small></span>
     </li>`;
-  }).join('');
-  wireLogos($('list'));
+}
+
+export function renderList(list, onPick, onHover) {
+  let shown = 0;
+  $('list').innerHTML = '';
+  const more = () => {
+    $('list').querySelector('.more')?.remove();
+    const next = list.slice(shown, shown + PAGE);
+    $('list').insertAdjacentHTML('beforeend', next.map((p, k) => row(p, shown + k)).join(''));
+    shown += next.length;
+    if (shown < list.length) $('list').insertAdjacentHTML('beforeend',
+      `<li class="more"><button type="button" class="link-btn">Show ${Math.min(PAGE, list.length - shown)} more of ${list.length - shown}</button></li>`);
+    wireLogos($('list'));
+  };
+  more();
   $('list').onmouseover = e => {
-    const li = e.target.closest('li');
+    const li = e.target.closest('li[data-i]');
     onHover(li ? +li.dataset.i : -1);
   };
   $('list').onmouseleave = () => onHover(-1);
   $('list').onclick = e => {
-    const li = e.target.closest('li');
+    if (e.target.closest('.more')) return more();
+    const li = e.target.closest('li[data-i]');
     if (li) onPick(+li.dataset.i);
   };
 }

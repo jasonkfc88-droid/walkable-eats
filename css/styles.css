@@ -334,3 +334,6 @@ input[type=range]::-moz-range-thumb {
 .good-to-know .label { display: block; margin-bottom: 6px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .tag-pill { font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+
+/* "Show more" at the end of a long results list */
+.results li.more { justify-content: center; cursor: default; }
