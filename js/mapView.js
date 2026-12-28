@@ -35,8 +35,9 @@ export function clearResults() {
   clearRoute();
 }
 
-// Shades the walkable area and fits the map to it
-export function drawArea(area) {
+// Shades the walkable area and fits the map to it (fit=false keeps the map where it is,
+// used when a filter changes and the area itself has not)
+export function drawArea(area, fit = true) {
   const bounds = new google.maps.LatLngBounds();
   area.polys.forEach(poly => {
     areaShapes.push(new google.maps.Polygon({
@@ -45,7 +46,7 @@ export function drawArea(area) {
     }));
     poly[0].forEach(pt => bounds.extend(pt));
   });
-  state.map.fitBounds(bounds, fitPadding());
+  if (fit) state.map.fitBounds(bounds, fitPadding());
 }
 
 // Each place's marker: a round pin with its category icon, plus a name tag that only shows

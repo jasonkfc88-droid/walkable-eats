@@ -328,3 +328,9 @@ input[type=range]::-moz-range-thumb {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- Good to know tags on a place ---------- */
+.good-to-know { margin: 6px 0 12px; }
+.good-to-know .label { display: block; margin-bottom: 6px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag-pill { font-size: 12.5px; font-weight: 500; padding: 5px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }

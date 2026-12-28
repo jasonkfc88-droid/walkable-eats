@@ -58,5 +58,14 @@ export const CUISINES = ['Any', 'Italian', 'Japanese', 'Indian', 'Chinese', 'Tha
 export const DETAIL_FIELDS = ['id', 'location', 'rating', 'userRatingCount', 'priceLevel', 'regularOpeningHours',
   'utcOffsetMinutes', 'websiteURI', 'formattedAddress', 'nationalPhoneNumber', 'editorialSummary', 'photos', 'isReservable', 'googleMapsURI'];
 
+// What a place serves and offers, shown as "Good to know" tags. These sit in the same Google price
+// band as the summary above, so asking for them costs nothing extra. Label for each field:
+export const SERVES = {
+  servesBreakfast: 'Breakfast', servesBrunch: 'Brunch', servesLunch: 'Lunch', servesDinner: 'Dinner',
+  servesVegetarianFood: 'Vegetarian options', servesCoffee: 'Coffee', servesDessert: 'Desserts',
+  servesBeer: 'Beer', servesWine: 'Wine', servesCocktails: 'Cocktails',
+  hasDineIn: 'Dine in', hasTakeout: 'Takeaway', hasDelivery: 'Delivery', hasOutdoorSeating: 'Outdoor seating'
+};
+
 // How Google's price levels are shown
 export const PRICE = { FREE: 'Free', INEXPENSIVE: '£', MODERATE: '££', EXPENSIVE: '£££', VERY_EXPENSIVE: '££££' };

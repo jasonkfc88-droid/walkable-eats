@@ -40,8 +40,9 @@ function setMins(v) {
 }
 $('ticks').innerHTML = TIME_TICKS.map(v =>
   `<button type="button" data-v="${v}" style="left:${(v - 5) / 25 * 100}%">${v}</button>`).join('');
-$('ticks').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMins(+b.dataset.v); });
+$('ticks').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setMins(+b.dataset.v); liveRerun(); } });
 $('mins').addEventListener('input', () => setMins(+$('mins').value));
+$('mins').addEventListener('change', () => liveRerun());     // fires when the slider is let go
 setMins(choice.mins);
 
 // A group of buttons where only one can be on at a time (like radio buttons)
@@ -61,11 +62,11 @@ function pickRadio(el, i) {
 
 radioGroup($('typeChips'), TYPES,
   (t, i) => `<button type="button" class="tile" role="radio" data-i="${i}" aria-checked="${i === 0}">${icon(t.icon, 24)}${t.label}</button>`,
-  i => { choice.type = i; });
+  i => { choice.type = i; liveRerun(); });
 
 radioGroup($('cuisineChips'), CUISINES,
   (c, i) => `<button type="button" class="chip" role="radio" data-i="${i}" aria-checked="${i === 0}">${c}</button>`,
-  i => { choice.cuisine = CUISINES[i]; });
+  i => { choice.cuisine = CUISINES[i]; applyFilters(); });
 
 // Filter: "Open now" switches on and off. (Rating filters need Google data for every place,
 // which is what made searches expensive, so they are left out of the free search.)
@@ -73,6 +74,7 @@ $('extraChips').innerHTML = `<button type="button" class="chip" id="openChip" ar
 $('openChip').addEventListener('click', e => {
   choice.openNow = !choice.openNow;
   e.currentTarget.setAttribute('aria-pressed', choice.openNow);
+  applyFilters();
 });
 
 initAnalytics();
@@ -168,7 +170,17 @@ $('recenter').addEventListener('click', () => {
 });
 
 // ---------- Step 4: the search itself ----------
-$('find').addEventListener('click', async () => {
+// The search runs in two parts:
+//   runSearch()    does the slow work: walking area, places, walking times. It keeps every place
+//                  inside the area in `base`, before the cuisine and Open now filters.
+//   applyFilters() picks from `base` instantly, so changing those filters after a search
+//                  updates the results live without searching again.
+// Changing the walking time or the type of place needs new data, so those run the search again.
+let base = null;          // { area, list, timesSource, mins } from the last search
+
+$('find').addEventListener('click', () => runSearch());
+
+async function runSearch() {
   if (!state.map) return setStatus('The map has not loaded yet.', true);
   if (!state.origin) return setStatus('Set a start point first: search, use your location or tap the map.', true);
 
@@ -179,7 +191,7 @@ $('find').addEventListener('click', async () => {
     setStatus('Working out where you can walk…');
     const area = await walkArea(o, mins);
 
-    // 2. Find every place to eat in a box around that area (free: OpenStreetMap)
+    // 2. Find every place in a box around that area (free: OpenStreetMap)
     setStatus('Finding places to eat…');
     const pts = area.polys.flat(2);
     const box = {
@@ -189,13 +201,8 @@ $('find').addEventListener('click', async () => {
     // Copies, so the walking times we add below never change the remembered search
     let list = (await findPlaces(box, TYPES[choice.type].osm)).map(p => ({ ...p }));
 
-    // 3. Keep places inside the walkable shape, then apply the filters
+    // 3. Keep places inside the walkable shape
     list = list.filter(p => inside(p, area.polys));
-    if (choice.cuisine !== 'Any') {
-      const c = choice.cuisine.toLowerCase();
-      list = list.filter(p => (p.name + ' ' + p.cuisine + ' ' + p.kind).toLowerCase().includes(c) || (c === 'vegan' && p.vegan));
-    }
-    if (choice.openNow) list = list.filter(p => p.open === true);
 
     // 4. Walking time to each place (free: Valhalla). The shape is an outline, so a few places
     //    just inside it can be a little over the limit; those are dropped here.
@@ -211,38 +218,63 @@ $('find').addEventListener('click', async () => {
       timesSource = 'estimated';
     }
     list.sort((a, b) => a.mins - b.mins);
-    results = list;
+    base = { area, list, timesSource, mins };
     track('search');
 
     // 5. Remember this search on this device. A "Your location" search keeps no coordinates:
     //    running it again asks for your location afresh, since you have probably moved.
-    // A map point's name may still be on its way; wait up to 3 seconds for it
+    //    A map point's name may still be on its way; wait up to 3 seconds for it.
     if (state.originNaming) await Promise.race([state.originNaming, new Promise(r => setTimeout(r, 3000))]);
     addToHistory({
       label: state.originLabel || 'Point on map', here: !!state.originHere,
       lat: state.originHere ? null : o.lat, lng: state.originHere ? null : o.lng,
       mins, type: choice.type, cuisine: choice.cuisine, openNow: choice.openNow
     });
-    showHistory();
 
-    // 6. Show everything
-    clearResults();
-    drawArea(area);
-    drawPlaces(results, select, hover);
-    renderList(results, select, hover);
-    showDetailView(false);
-
-    setStatus(results.length
-      ? `${results.length} ${results.length === 1 ? 'place' : 'places'} within a ${mins} minute walk`
-      : `Nothing matched within ${mins} minutes. Try a longer walk or fewer filters.`);
-    $('usage').textContent = `Data: OpenStreetMap · Area: ${area.source} · Times: ${timesSource} · Paid Google lookups this session: ${state.placeSearches + state.routeLookups}`;
+    // 6. Apply the filters and show everything
+    applyFilters(true);
     $('status').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     setStatus(err.message, true);
   } finally {
     $('find').disabled = false;
   }
-});
+}
+
+// Filters the last search's places by cuisine and Open now, then redraws the list and pins.
+// fit=true moves the map to the area (after a new search); a filter change leaves the map alone.
+function applyFilters(fit = false) {
+  if (!base) return;
+  let list = base.list;
+  if (choice.cuisine !== 'Any') {
+    const c = choice.cuisine.toLowerCase();
+    list = list.filter(p => (p.name + ' ' + p.cuisine + ' ' + p.kind).toLowerCase().includes(c) || (c === 'vegan' && p.vegan));
+  }
+  if (choice.openNow) list = list.filter(p => p.open === true);
+  results = list;
+
+  clearResults();
+  drawArea(base.area, fit);
+  drawPlaces(results, select, hover);
+  renderList(results, select, hover);
+  showDetailView(false);
+  showHistory();
+
+  const mins = base.mins;
+  setStatus(results.length
+    ? `${results.length} ${results.length === 1 ? 'place' : 'places'} within a ${mins} minute walk`
+    : `Nothing matched within ${mins} minutes. Try a longer walk or fewer filters.`);
+  $('usage').textContent = `Data: OpenStreetMap · Area: ${base.area.source} · Times: ${base.timesSource} · Paid Google lookups this session: ${state.placeSearches + state.routeLookups}`;
+}
+
+// Live updates once there are results. The walking time waits until you let go of the slider
+// (and a short pause), so dragging it does not start a search for every minute it passes.
+let rerunTimer = 0;
+function liveRerun() {
+  if (!base) return;
+  clearTimeout(rerunTimer);
+  rerunTimer = setTimeout(() => runSearch(), 400);
+}
 
 // ---------- Step 5: hovering and tapping a place ----------
 // Hovering a result (or its pin) lifts the pin into a location marker and shows its name.

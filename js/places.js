@@ -4,7 +4,7 @@
 // ============================================================
 import { state } from './state.js';
 import { metres } from './utils.js';
-import { OVERPASS_MIRRORS, DETAIL_FIELDS } from './config.js';
+import { OVERPASS_MIRRORS, DETAIL_FIELDS, SERVES } from './config.js';
 import { isOpenNow } from './hours.js';
 
 const searchCache = new Map();    // remembers searches, so repeating one costs nothing
@@ -108,19 +108,25 @@ async function findOnGoogle(query, item, radius, maxM, fields) {
 
 export async function getDetails(item) {
   if (detailCache.has(item.id)) return detailCache.get(item.id);
-  let p = null;
-  try {
-    // First try: the exact name within 120 m. Second try: name plus "London" a little wider,
-    // because names in OpenStreetMap and Google sometimes differ slightly.
-    p = await findOnGoogle(item.name, item, 100, 120, DETAIL_FIELDS)
-      || await findOnGoogle(item.name + ' London', item, 250, 250, DETAIL_FIELDS);
-  } catch (e) {
-    // If Google rejects a field (it renames them now and then), ask again with the essentials,
-    // so one bad field can never blank every place
-    console.warn('Details lookup failed, retrying with basic fields:', e);
-    try { p = await findOnGoogle(item.name, item, 150, 150, ['id', 'rating', 'userRatingCount', 'websiteURI', 'googleMapsURI']); }
-    catch (e2) { console.warn('Details retry failed:', e2); return null; }   // not remembered, so a later tap tries again
+  // Field sets to try, fullest first. If Google rejects a field name (it renames them now and
+  // then), the next, smaller set is tried, so one bad field can never blank every place.
+  const fieldSets = [
+    [...DETAIL_FIELDS, ...Object.keys(SERVES)],
+    DETAIL_FIELDS,
+    ['id', 'rating', 'userRatingCount', 'websiteURI', 'googleMapsURI']
+  ];
+  let p = null, found = false;
+  for (const fields of fieldSets) {
+    try {
+      // First try: the exact name within 120 m. Second try: name plus "London" a little wider,
+      // because names in OpenStreetMap and Google sometimes differ slightly.
+      p = await findOnGoogle(item.name, item, 100, 120, fields)
+        || await findOnGoogle(item.name + ' London', item, 250, 250, fields);
+      found = true;
+      break;
+    } catch (e) { console.warn('Details lookup failed, trying fewer fields:', e); }
   }
+  if (!found) return null;                    // not remembered, so a later tap tries again
   if (!p) { detailCache.set(item.id, null); return null; }
 
   let open;
@@ -141,7 +147,8 @@ export async function getDetails(item) {
     phone: p.nationalPhoneNumber || '',
     summary: p.editorialSummary || '',
     hours: (p.regularOpeningHours?.weekdayDescriptions?.[today] || '').replace(/^[^:]+:\s*/, ''),
-    photos
+    photos,
+    serves: Object.keys(SERVES).filter(k => p[k] === true).map(k => SERVES[k])   // e.g. ['Lunch', 'Takeaway']
   };
   detailCache.set(item.id, d);
   return d;
