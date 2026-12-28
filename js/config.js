@@ -31,7 +31,7 @@ export const VALHALLA_MAX_TARGETS = 99;   // the server allows 100 locations per
 export const OPENTABLE_AFFILIATE_URL = '';
 
 // ---------- Visitor numbers ----------
-// Your GoatCounter site code (the "walkableeats" part of walkableeats.goatcounter.com).
+// Your GoatCounter site code (the "walkable" part of walkable.goatcounter.com).
 // Leave empty to switch analytics off.
 export const GOATCOUNTER_CODE = '';
 
