@@ -191,6 +191,13 @@ input[type=range]::-moz-range-thumb {
 .recent-text { min-width: 0; display: grid; gap: 2px; }
 .recent-place { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent-meta { font-size: 12px; color: var(--muted); }
+.recent-drop {
+  position: fixed; z-index: 4; margin: 0;
+  top: calc(max(12px, env(safe-area-inset-top)) + 60px); left: 12px; right: 12px;
+  max-height: 60vh; overflow-y: auto; padding: 10px 12px 4px;
+  background: var(--surface); border-radius: 16px; box-shadow: var(--shadow);
+}
+.recent-drop[hidden] { display: none; }
 .results { list-style: none; margin: 0; padding: 0; }
 .results li {
   display: flex; align-items: center; gap: 12px; padding: 12px 4px;
@@ -304,6 +311,7 @@ input[type=range]::-moz-range-thumb {
 /* ---------- Wide screens: the sheet becomes a floating panel on the left ---------- */
 @media (min-width: 900px) {
   .search { left: 16px; right: auto; width: 400px; top: 16px; }
+  .recent-drop { left: 16px; right: auto; width: 400px; top: 76px; }
   .sheet, .sheet[data-state] {
     left: 16px; right: auto; top: 80px; bottom: 16px; width: 400px; height: auto;
     border-radius: 20px;

@@ -284,7 +284,22 @@ function rerun(e) {
   $('find').click();
 }
 
+// The list appears in two places: in the panel before a search, and as a dropdown under the
+// search bar whenever you tap into it.
 function showHistory() {
-  renderHistory($('recent'), i => TYPES[i]?.label || 'All', rerun, () => { clearHistory(); showHistory(); });
+  const typeLabel = i => TYPES[i]?.label || 'All';
+  const clear = () => { clearHistory(); showHistory(); };
+  renderHistory($('recent'), typeLabel, rerun, clear);
+  if (results.length) $('recent').hidden = true;        // once results are showing, the dropdown is the way in
+  renderHistory($('recentDrop'), typeLabel, e => { closeDrop(); rerun(e); }, clear);
+  $('recentDrop').hidden = true;
 }
+function openDrop() { if ($('recentDrop').innerHTML) $('recentDrop').hidden = false; }
+function closeDrop() { $('recentDrop').hidden = true; }
+$('place').addEventListener('focus', openDrop);
+$('place').addEventListener('input', () => ($('place').value ? closeDrop() : openDrop()));
+$('place').addEventListener('blur', closeDrop);
+// Pressing on the dropdown would normally take focus from the search box and close it first,
+// so the press is told not to move focus; the click then goes through.
+$('recentDrop').addEventListener('mousedown', e => e.preventDefault());
 showHistory();
