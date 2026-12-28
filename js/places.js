@@ -11,6 +11,27 @@ const searchCache = new Map();    // remembers searches, so repeating one costs 
 const detailCache = new Map();    // remembers tapped places for the same reason
 
 // ---------- Step 1: search OpenStreetMap ----------
+// Sends a query to Overpass, trying each copy of the server in turn until one answers.
+// Gives up on a slow server after timeoutMs and moves to the next.
+async function overpass(query, timeoutMs) {
+  let lastErr = '';
+  for (const url of OVERPASS_MIRRORS) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      const r = await fetch(url, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query)
+      });
+      clearTimeout(timer);
+      if (!r.ok) { lastErr = r.status; continue; }                   // busy: try the next copy
+      return { data: await r.json(), lastErr };
+    } catch (e) { lastErr = e.name === 'AbortError' ? 'timeout' : e.message; }
+  }
+  return { data: null, lastErr };
+}
+
 // Overpass is a free search service for OpenStreetMap. We ask for every named place with the
 // chosen tags inside a box around the walkable area. "out center" gives buildings a centre point.
 export async function findPlaces(box, osmTags) {
@@ -19,22 +40,7 @@ export async function findPlaces(box, osmTags) {
   const query = `[out:json][timeout:25];(${filters});out center tags;`;
   if (searchCache.has(query)) return searchCache.get(query);
 
-  let data = null, lastErr = '';
-  for (const url of OVERPASS_MIRRORS) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20000);         // give up on a slow server after 20 s
-      const r = await fetch(url, {
-        method: 'POST', signal: ctrl.signal,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(query)
-      });
-      clearTimeout(timer);
-      if (!r.ok) { lastErr = r.status; continue; }                   // busy: try the next copy
-      data = await r.json();
-      break;
-    } catch (e) { lastErr = e.name === 'AbortError' ? 'timeout' : e.message; }
-  }
+  const { data, lastErr } = await overpass(query, 20000);
   if (!data) throw new Error(`The restaurant data servers are busy (${lastErr}). Try again in a minute.`);
 
   const items = data.elements.map(toItem).filter(Boolean);
@@ -139,6 +145,29 @@ export async function getDetails(item) {
   };
   detailCache.set(item.id, d);
   return d;
+}
+
+// ---------- A friendly name for a point picked on the map ----------
+// 1. The nearest station within about 900 m, e.g. "Near Elephant & Castle" (free: OpenStreetMap)
+// 2. Otherwise the council ward or postcode area, e.g. "Near Newington" or "Near SE1" (free: postcodes.io)
+// 3. Otherwise just "Point on map"
+export async function areaName(lat, lng) {
+  try {
+    const q = `[out:json][timeout:8];(node(around:900,${lat},${lng})["railway"="station"]["name"];` +
+              `node(around:900,${lat},${lng})["station"="subway"]["name"];);out tags center;`;
+    const { data } = await overpass(q, 8000);
+    const stations = (data?.elements || []).map(e => ({ name: e.tags.name, d: metres({ lat, lng }, { lat: e.lat, lng: e.lon }) }));
+    if (stations.length) {
+      stations.sort((a, b) => a.d - b.d);
+      return 'Near ' + stations[0].name.replace(/\s*\((Underground|Overground|London Overground|DLR|Elizabeth line|National Rail)\)\s*$/i, '');
+    }
+  } catch (e) { /* fall through to postcodes.io */ }
+  try {
+    const r = await fetch(`https://api.postcodes.io/postcodes?lon=${lng}&lat=${lat}&limit=1&radius=1000`);
+    const hit = r.ok ? (await r.json()).result?.[0] : null;
+    if (hit) return 'Near ' + (hit.admin_ward || hit.outcode);
+  } catch (e) {}
+  return 'Point on map';
 }
 
 // ---------- Start point search ----------

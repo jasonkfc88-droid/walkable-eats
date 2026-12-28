@@ -121,6 +121,19 @@ export function renderDetail(p, d, r, onBack) {
 
   $('detailView').innerHTML = h;
   $('backBtn').onclick = onBack;
+
+  // On a computer, Book a table opens Google Maps in a small window beside the site instead of a
+  // new tab, so the site stays where it was. On a phone the normal link is kept, because it
+  // opens the Google Maps app, where the Reserve a table button works best.
+  const book = $('detailView').querySelector('[data-track="book"]');
+  if (book && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    book.addEventListener('click', e => {
+      const w = 500, hgt = Math.min(860, screen.availHeight - 40);
+      const left = screen.availLeft + screen.availWidth - w - 40, topPx = screen.availTop + 20;
+      const win = window.open(book.href, 'walkable-booking', `popup,width=${w},height=${hgt},left=${left},top=${topPx}`);
+      if (win) { e.preventDefault(); win.opener = null; win.focus(); }     // blocked? fall back to a tab
+    });
+  }
 }
 
 // Swap between the search/results view and the detail card

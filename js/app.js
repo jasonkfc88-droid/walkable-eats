@@ -7,7 +7,7 @@ import { initAnalytics, track } from './analytics.js';
 import { BUILT_IN_KEY, MAP_ID, WALK_SPEED, DEFAULT_CENTER, TYPES, CUISINES, TIME_TICKS } from './config.js';
 import { loadGoogle } from './google.js';
 import { walkArea, walkTimesTo, walkingRoute } from './walking.js';
-import { findPlaces, geocode, getDetails } from './places.js';
+import { findPlaces, geocode, getDetails, areaName } from './places.js';
 import { drawStart, clearResults, drawArea, drawPlaces, highlight, hoverPlace, drawRoute, clearRoute, moveToMap } from './mapView.js';
 import { renderList, renderDetail, showDetailView } from './list.js';
 import { icon, fillIcons } from './icons.js';
@@ -104,7 +104,7 @@ function buildMap() {
     clickableIcons: false,
     gestureHandling: 'greedy'                       // one finger moves the map on phones
   });
-  state.map.addListener('click', e => setOrigin(e.latLng.lat(), e.latLng.lng(), 'Point picked on map'));
+  state.map.addListener('click', e => pickOnMap(e.latLng.lat(), e.latLng.lng()));
   moveToMap();
 }
 
@@ -114,8 +114,24 @@ function setOrigin(lat, lng, label, here = false) {
   state.origin = { lat, lng };
   state.originLabel = label;      // remembered for the search history
   state.originHere = here;        // true when it came from the phone's location
+  state.originNaming = null;      // set by pickOnMap while it looks up a name
   drawStart(state.origin, label);
   setStatus('Start point set. Choose your filters and tap Find food.');
+}
+
+// Tapping the map sets the start point straight away, then looks up a friendly name for it
+// (nearest station or area) in the background. The name shows in the search bar and history.
+function pickOnMap(lat, lng) {
+  setOrigin(lat, lng, 'Point on map');
+  $('place').value = 'Point on map';
+  const naming = areaName(lat, lng).then(name => {
+    if (state.origin && state.origin.lat === lat && state.origin.lng === lng) {   // still the same point?
+      state.originLabel = name;
+      $('place').value = name;
+    }
+    return name;
+  });
+  state.originNaming = naming;
 }
 
 $('searchForm').addEventListener('submit', async e => {
@@ -200,8 +216,10 @@ $('find').addEventListener('click', async () => {
 
     // 5. Remember this search on this device. A "Your location" search keeps no coordinates:
     //    running it again asks for your location afresh, since you have probably moved.
+    // A map point's name may still be on its way; wait up to 3 seconds for it
+    if (state.originNaming) await Promise.race([state.originNaming, new Promise(r => setTimeout(r, 3000))]);
     addToHistory({
-      label: state.originLabel || 'Point picked on map', here: !!state.originHere,
+      label: state.originLabel || 'Point on map', here: !!state.originHere,
       lat: state.originHere ? null : o.lat, lng: state.originHere ? null : o.lng,
       mins, type: choice.type, cuisine: choice.cuisine, openNow: choice.openNow
     });
